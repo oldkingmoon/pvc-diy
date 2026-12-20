@@ -1,5 +1,6 @@
 export * as THREE from "three-platformize";
 export { WechatPlatform } from "three-platformize/src/WechatPlatform/index.js";
+export { OrbitControls } from "three-platformize/examples/jsm/controls/OrbitControls.js";
 export {
   CharmEngine,
   CutoutService,

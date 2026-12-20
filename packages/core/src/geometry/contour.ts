@@ -14,7 +14,9 @@ export function prepareSubject(image: RgbaImage): SubjectPrep {
   const raw = rasterizeMask(image, ALPHA_CUTOFF);
   const cleaned = keepLargestComponents(raw.mask, raw.width, raw.height);
   const bounds = maskBounds(cleaned, raw.width, raw.height);
-  const pad = 2;
+  const subjectW = Math.max(1, bounds.maxX - bounds.minX + 1);
+  const subjectH = Math.max(1, bounds.maxY - bounds.minY + 1);
+  const pad = Math.max(4, Math.round(Math.max(subjectW, subjectH) * 0.06));
   const minX = Math.max(0, Math.floor(bounds.minX) - pad);
   const minY = Math.max(0, Math.floor(bounds.minY) - pad);
   const maxX = Math.min(raw.width - 1, Math.ceil(bounds.maxX) + pad);
@@ -129,7 +131,7 @@ export function keepLargestComponents(mask: Uint8Array, width: number, height: n
   const keep = new Uint8Array(next);
   if (next > 1) keep[largest] = 1;
   const main = boxes[largest] ?? boxes[0];
-  const minArea = Math.max(8, areas[largest] * 0.03);
+  const minArea = Math.max(8, areas[largest] * 0.12);
   for (let i = 1; i < next; i++) {
     if (i === largest) continue;
     if (areas[i] < minArea) continue;

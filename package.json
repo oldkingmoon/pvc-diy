@@ -20,6 +20,7 @@
     "node": ">=18"
   },
   "devDependencies": {
+    "playwright": "^1.49.1",
     "puppeteer-core": "^23.11.1",
     "tsx": "^4.19.2"
   }

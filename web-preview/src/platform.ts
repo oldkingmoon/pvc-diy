@@ -26,16 +26,23 @@ export function createWebCutoutService(): CutoutService {
   });
 }
 
+const MAX_DIM = 1024;
+
 export async function blobToRgba(blob: Blob): Promise<RgbaImage> {
   const bitmap = await createImageBitmap(blob);
+  const long = Math.max(bitmap.width, bitmap.height);
+  const scale = long > MAX_DIM ? MAX_DIM / long : 1;
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = document.createElement("canvas");
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext("2d")!;
-  ctx.drawImage(bitmap, 0, 0);
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  const data = ctx.getImageData(0, 0, width, height);
   bitmap.close();
-  return { width: canvas.width, height: canvas.height, data: data.data };
+  return { width, height, data: data.data };
 }
 
 export async function rgbaToJpeg(image: RgbaImage, quality: number): Promise<Blob> {

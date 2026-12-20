@@ -1,5 +1,6 @@
 import type { ThreeNS } from "../compat/threeCompat";
 import { makeCanvas, setTextureSRGB } from "../compat/threeCompat";
+import type { BoardColor } from "../boardColors";
 import type { RgbaImage, Vec2 } from "../types";
 import {
   boundsOf,
@@ -9,7 +10,6 @@ import {
   prepareSubject,
   topAnchor,
   traceMaskContour,
-  traceOuterContour,
 } from "./contour";
 
 export type PvcCharmBuild = {
@@ -17,15 +17,18 @@ export type PvcCharmBuild = {
   hangLocal: import("three").Vector3;
   width: number;
   height: number;
+  halfWidth: number;
   contour: Vec2[];
   artwork: RgbaImage;
+  faceMat: import("three").MeshPhysicalMaterial;
+  sideMat: import("three").MeshPhysicalMaterial;
   dispose: () => void;
 };
 
 const TARGET_MAX_CM = 5.0;
-const MARGIN_CM = 0.4;
-const THICKNESS = 0.35;
-const BEVEL = 0.045;
+const MARGIN_CM = 0.38;
+export const PVC_THICKNESS = 0.3;
+const BEVEL = 0.018;
 
 export type PvcContourPrep = {
   artwork: RgbaImage;
@@ -40,9 +43,9 @@ export type PvcContourPrep = {
 export function preparePvcContours(artwork: RgbaImage): PvcContourPrep {
   const subject = prepareSubject(artwork);
   const artMaxPx = Math.max(1, subject.width, subject.height);
-  const marginPx = Math.max(12, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
-  const tabRadiusPx = Math.max(16, Math.round(marginPx * 1.45));
-  const pad = Math.ceil(marginPx + tabRadiusPx * 2 + 24);
+  const marginPx = Math.max(10, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
+  const tabRadiusPx = Math.max(12, Math.round(marginPx * 1.15));
+  const pad = Math.ceil(marginPx + tabRadiusPx * 2 + 20);
   const padded = padArtwork(subject.image, pad);
   const mask = new Uint8Array(padded.width * padded.height);
   for (let i = 0, p = 0; i < mask.length; i++, p += 4) mask[i] = padded.data[p + 3] >= 128 ? 1 : 0;
@@ -50,8 +53,8 @@ export function preparePvcContours(artwork: RgbaImage): PvcContourPrep {
   const dilated = dilate(mask, padded.width, padded.height, marginPx);
   const artTop = topAnchor(artContour);
   const tabCx = artTop.x;
-  const tabCy = Math.max(tabRadiusPx + 6, artTop.y - tabRadiusPx * 0.72);
-  paintNeck(dilated, padded.width, padded.height, tabCx, tabCy, artTop.x, artTop.y + marginPx * 0.4, tabRadiusPx * 0.58);
+  const tabCy = Math.max(tabRadiusPx + 4, artTop.y - tabRadiusPx * 0.62);
+  paintNeck(dilated, padded.width, padded.height, tabCx, tabCy, artTop.x, artTop.y + marginPx * 0.28, tabRadiusPx * 0.46);
   paintDisk(dilated, padded.width, padded.height, tabCx, tabCy, tabRadiusPx, 1);
   const outer = traceMaskContour(dilated, padded.width, padded.height);
   const pvcContour = outer.length > 8 ? outer : artContour;
@@ -71,18 +74,16 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
   const padded = prep.artwork;
   const artContour = prep.artContour;
   const pvcContour = prep.pvcContour;
-  const artMaxPx = Math.max(1, prep.subjectBounds.maxX - prep.subjectBounds.minX, prep.subjectBounds.maxY - prep.subjectBounds.minY);
   const marginPx = prep.marginPx;
-  const tabRadiusPx = Math.max(16, Math.round(marginPx * 1.45));
-  const holeRadiusPx = Math.max(6, Math.round(tabRadiusPx * 0.38));
+  const tabRadiusPx = Math.max(12, Math.round(marginPx * 1.15));
+  const holeRadiusPx = Math.max(5, Math.round(tabRadiusPx * 0.36));
   const artTop = topAnchor(artContour);
   const tabCx = artTop.x;
-  const tabCy = Math.max(tabRadiusPx + 6, artTop.y - tabRadiusPx * 0.72);
+  const tabCy = Math.max(tabRadiusPx + 4, artTop.y - tabRadiusPx * 0.62);
   const b = prep.pvcBounds;
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
   const scale = TARGET_MAX_CM / Math.max(1, b.maxX - b.minX, b.maxY - b.minY);
-  void artMaxPx;
 
   const shape = contourToShape(THREE, pvcContour, cx, cy, scale, true);
   const hole = new THREE.Path();
@@ -93,40 +94,45 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
   shape.holes.push(hole);
 
   const extrude = new THREE.ExtrudeGeometry(shape, {
-    depth: THICKNESS,
+    depth: PVC_THICKNESS,
     bevelEnabled: true,
     bevelThickness: BEVEL,
-    bevelSize: BEVEL * 0.85,
+    bevelSize: 0.014,
     bevelOffset: 0,
-    bevelSegments: 4,
-    curveSegments: 24,
+    bevelSegments: 3,
+    curveSegments: 28,
     steps: 1,
   });
-  extrude.translate(0, 0, -THICKNESS / 2);
+  extrude.translate(0, 0, -PVC_THICKNESS / 2);
   extrude.computeVertexNormals();
 
-  const pvcMat = createPvcMaterial(THREE);
-  const pvcMesh = new THREE.Mesh(extrude, pvcMat);
-  pvcMesh.castShadow = false;
+  const faceMat = createFaceMaterial(THREE);
+  const sideMat = createSideMaterial(THREE);
+  const pvcMesh = new THREE.Mesh(extrude, [faceMat, sideMat]);
+  pvcMesh.castShadow = true;
+  pvcMesh.receiveShadow = true;
   pvcMesh.renderOrder = 2;
+  pvcMesh.name = "pvc-body";
+
   const edgeCurve = new THREE.CatmullRomCurve3(
-    pvcContour.map((p) => new THREE.Vector3((p.x - cx) * scale, -(p.y - cy) * scale, THICKNESS / 2 + BEVEL * 0.4)),
+    pvcContour.map((p) => new THREE.Vector3((p.x - cx) * scale, -(p.y - cy) * scale, PVC_THICKNESS / 2 + BEVEL * 0.2)),
     true,
   );
   const edgeMesh = new THREE.Mesh(
-    new THREE.TubeGeometry(edgeCurve, Math.max(48, pvcContour.length), 0.035, 6, true),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }),
+    new THREE.TubeGeometry(edgeCurve, Math.max(64, pvcContour.length), 0.012, 6, true),
+    new THREE.MeshBasicMaterial({ color: 0x8f9aa6, transparent: true, opacity: 0.42 }),
   );
   edgeMesh.name = "pvc-edge";
-  edgeMesh.renderOrder = 4;
+  edgeMesh.renderOrder = 5;
 
   const artTex = imageToTexture(THREE, padded);
   const artShape = contourToShape(THREE, artContour, cx, cy, scale, true);
-  const artGeo = new THREE.ShapeGeometry(artShape, 24);
+  const artGeo = new THREE.ShapeGeometry(artShape, 28);
   assignArtworkUVs(THREE, artGeo, padded, cx, cy, scale);
+
   const whiteMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.62,
+    roughness: 0.55,
     metalness: 0,
     side: THREE.FrontSide,
   });
@@ -136,50 +142,53 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
     side: THREE.FrontSide,
     alphaTest: 0.08,
     depthWrite: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
   });
 
-  const frontZ = THICKNESS / 2 + BEVEL + 0.002;
-  const backZ = -(THICKNESS / 2 + BEVEL + 0.002);
   const whiteMesh = new THREE.Mesh(artGeo.clone(), whiteMat);
-  whiteMesh.position.set(0, 0, frontZ - 0.003);
-  whiteMesh.renderOrder = 1;
+  whiteMesh.position.set(0, 0, 0);
+  whiteMesh.renderOrder = 3;
+  whiteMesh.name = "print-white";
+
   const printFront = new THREE.Mesh(artGeo, printMat);
-  printFront.position.set(0, 0, frontZ);
-  printFront.renderOrder = 2;
+  printFront.position.set(0, 0, 0.005);
+  printFront.renderOrder = 4;
+  printFront.name = "print-front";
+
   const printBackMat = printMat.clone();
   printBackMat.side = THREE.FrontSide;
   const printBack = new THREE.Mesh(artGeo.clone(), printBackMat);
-  printBack.position.set(0, 0, backZ);
+  printBack.position.set(0, 0, -0.005);
   printBack.rotation.y = Math.PI;
-  printBack.renderOrder = 3;
+  printBack.renderOrder = 4;
+  printBack.name = "print-back";
+
   const whiteBack = new THREE.Mesh(artGeo.clone(), whiteMat.clone());
-  whiteBack.position.set(0, 0, backZ + 0.003);
+  whiteBack.position.set(0, 0, -0.001);
   whiteBack.rotation.y = Math.PI;
-  whiteBack.renderOrder = 2;
-  pvcMesh.renderOrder = 1;
-  whiteMesh.renderOrder = 2;
-  printFront.renderOrder = 3;
-  pvcMat.depthWrite = false;
-  pvcMat.transmission = 0;
-  pvcMat.transparent = true;
-  pvcMat.opacity = 0.46;
+  whiteBack.renderOrder = 3;
+
+  faceMat.depthWrite = false;
+  faceMat.transmission = 0;
 
   const group = new THREE.Group();
+  group.name = "pvc-charm";
   group.add(pvcMesh, whiteMesh, whiteBack, printFront, printBack, edgeMesh);
 
   const hangLocal = new THREE.Vector3(holeX, holeY, 0);
-  const disposables: { dispose: () => void }[] = [extrude, artGeo, pvcMat, whiteMat, printMat, artTex];
+  const width = (b.maxX - b.minX) * scale;
+  const height = (b.maxY - b.minY) * scale;
+  const disposables: { dispose: () => void }[] = [extrude, artGeo, faceMat, sideMat, whiteMat, printMat, artTex];
 
   return {
     group,
     hangLocal,
-    width: (b.maxX - b.minX) * scale,
-    height: (b.maxY - b.minY) * scale,
+    width,
+    height,
+    halfWidth: width * 0.5,
     contour: pvcContour,
     artwork: padded,
+    faceMat,
+    sideMat,
     dispose: () => {
       for (const d of disposables) d.dispose();
       printBack.geometry.dispose();
@@ -187,35 +196,63 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
       whiteBack.geometry.dispose();
       (printBack.material as import("three").Material).dispose();
       (whiteBack.material as import("three").Material).dispose();
+      edgeMesh.geometry.dispose();
+      (edgeMesh.material as import("three").Material).dispose();
     },
   };
 }
 
-export function createPvcMaterial(THREE: ThreeNS): import("three").MeshPhysicalMaterial {
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: 0xf7fbff,
+export function createFaceMaterial(THREE: ThreeNS): import("three").MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
     metalness: 0,
-    roughness: 0.028,
+    roughness: 0.03,
     transmission: 0,
-    thickness: 0.35,
-    ior: 1.5,
+    thickness: PVC_THICKNESS,
+    ior: 1.49,
     clearcoat: 1,
-    clearcoatRoughness: 0.04,
-    reflectivity: 0.7,
-    envMapIntensity: 1.55,
+    clearcoatRoughness: 0.02,
+    reflectivity: 0.95,
+    envMapIntensity: 1.7,
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.16,
+    depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const extra = mat as import("three").MeshPhysicalMaterial & {
-    attenuationColor?: import("three").Color;
-    attenuationDistance?: number;
-    specularIntensity?: number;
-  };
-  if (extra.attenuationColor) extra.attenuationColor.set(0xf4fbff);
-  if (typeof extra.attenuationDistance === "number") extra.attenuationDistance = 1.8;
-  if (typeof extra.specularIntensity === "number") extra.specularIntensity = 1;
-  return mat;
+}
+
+export function createSideMaterial(THREE: ThreeNS): import("three").MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color: 0xe6edf4,
+    metalness: 0.15,
+    roughness: 0.05,
+    transmission: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 2.3,
+    transparent: true,
+    opacity: 0.62,
+    side: THREE.DoubleSide,
+  });
+}
+
+export function applyBoardFinish(
+  face: import("three").MeshPhysicalMaterial,
+  side: import("three").MeshPhysicalMaterial,
+  board: BoardColor,
+): void {
+  face.color.setHex(board.color);
+  face.opacity = board.opacity;
+  face.roughness = board.roughness;
+  face.transmission = 0;
+  face.transparent = true;
+  face.depthWrite = false;
+  face.clearcoat = board.frost > 0.5 ? 0.35 : 1;
+  face.needsUpdate = true;
+  side.color.setHex(board.edge);
+  side.opacity = Math.min(0.78, board.opacity + 0.28);
+  side.roughness = Math.max(0.05, board.roughness * 0.7);
+  side.needsUpdate = true;
 }
 
 function contourToShape(THREE: ThreeNS, contour: Vec2[], cx: number, cy: number, scale: number, flipY: boolean): import("three").Shape {

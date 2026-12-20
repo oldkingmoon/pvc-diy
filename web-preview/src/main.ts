@@ -1,100 +1,61 @@
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
   BOARD_COLORS,
   CHARM_GROUPS,
+  CLASP_GROUPS,
   CharmEngine,
   DEFAULT_SELECTION,
   DEMO_ARTWORKS,
-  buildFactoryPackage,
-  computePrice,
+  LANYARD_GROUPS,
+  buildBallChain,
+  buildBraidLanyard,
+  buildClasp,
+  buildMiniCharm,
+  buildVerticalChain,
   createDemoArtwork,
-  formatYuan,
   getItem,
-  groupsForTab,
-  type CatalogGroup,
-  type DiySelection,
-  type FactoryPackage,
 } from "@pvc-diy/core";
 import { createWebCutoutService } from "./platform";
 
-type Tab = "upload" | "clasp" | "lanyard" | "charm" | null;
-type Screen = "diy" | "checkout" | "order";
+type Tab = "upload" | "clasp" | "lanyard" | "charm" | "board" | null;
 
 const state = {
-  screen: "diy" as Screen,
   tab: null as Tab,
-  groupId: "",
   selection: { ...DEFAULT_SELECTION, charmIds: [] as string[] },
-  uploadPane: "photo" as "photo" | "board",
-  quantity: 1,
   uploaded: false,
-  toast: "",
-  snapshot: "",
-  factory: null as FactoryPackage | null,
-  address: "上海市徐汇区示例路 88 号",
-  contact: "王小美 13800000000",
-  orderStep: 0,
+  thumbs: new Map<string, string>(),
 };
 
 const app = document.querySelector("#app")!;
 app.innerHTML = `
-  <div class="phone">
-    <section class="screen is-active" data-screen="diy">
-      <div class="stage-wrap">
-        <canvas id="stage"></canvas>
-        <div class="rail">
-          <button class="tab-upload" data-tab="upload" type="button">传图</button>
-          <button class="tab-clasp" data-tab="clasp" type="button">扣件</button>
-          <button class="tab-lanyard" data-tab="lanyard" type="button">挂绳</button>
-          <button class="tab-charm" data-tab="charm" type="button">挂件<span class="badge" hidden>0</span></button>
-        </div>
-        <button class="pay" type="button">¥29.9 支付</button>
-        <div class="toast" id="toast"></div>
+  <div class="studio">
+    <header class="topbar">
+      <h1>PVC 挂件 DIY</h1>
+      <div class="top-actions">
+        <button type="button" id="reset" aria-label="归位">归位</button>
+        <button type="button" id="save" aria-label="存图">存图</button>
       </div>
-      <div class="tray" id="tray">
-        <div class="tray-head">
-          <div class="pills" id="pills"></div>
-          <button class="collapse" type="button">收起</button>
-        </div>
-        <div class="cards" id="cards"></div>
+    </header>
+    <div class="stage-wrap">
+      <canvas id="stage"></canvas>
+      <div class="toast" id="toast"></div>
+    </div>
+    <nav class="dock" aria-label="工作室工具">
+      <button type="button" data-tab="upload">换图</button>
+      <button type="button" data-tab="clasp">扣件</button>
+      <button type="button" data-tab="lanyard">挂绳</button>
+      <button type="button" data-tab="charm">小挂件</button>
+      <button type="button" data-tab="board">底板</button>
+    </nav>
+    <div class="tray" id="tray">
+      <div class="tray-head">
+        <strong id="tray-title">换图</strong>
+        <button class="collapse" type="button">收起</button>
       </div>
-      <input class="hidden-file" id="file" type="file" accept="image/*" />
-    </section>
-    <section class="screen" data-screen="checkout">
-      <div class="page">
-        <button class="back" type="button" data-go="diy">返回 DIY</button>
-        <h1>结算支付</h1>
-        <img class="thumb" id="checkout-thumb" alt="挂件预览" />
-        <div class="lines" id="checkout-lines"></div>
-        <div class="qty">
-          <span>数量</span>
-          <div>
-            <button type="button" id="qty-minus">-</button>
-            <strong id="qty-val">1</strong>
-            <button type="button" id="qty-plus">+</button>
-          </div>
-        </div>
-        <label class="addr">收货人 / 电话<input id="contact" /></label>
-        <label class="addr">收货地址<textarea id="address" rows="2"></textarea></label>
-        <div class="line"><span>合计</span><strong id="checkout-total"></strong></div>
-        <button class="primary" type="button" id="pay-now">立即微信支付</button>
-      </div>
-    </section>
-    <section class="screen" data-screen="order">
-      <div class="page">
-        <button class="back" type="button" data-go="diy">再做一枚</button>
-        <h1>订单进度</h1>
-        <div class="timeline">
-          <ol>
-            <li data-step="0">已付款</li>
-            <li data-step="1">工厂制作中</li>
-            <li data-step="2">已发货</li>
-          </ol>
-        </div>
-        <div class="lines" id="order-lines"></div>
-        <div class="factory" id="factory"></div>
-      </div>
-    </section>
+      <div class="cards" id="cards"></div>
+    </div>
+    <input class="hidden-file" id="file" type="file" accept="image/*" />
   </div>
 `;
 
@@ -103,8 +64,9 @@ const engine = new CharmEngine({
   THREE,
   canvas,
   width: 390,
-  height: 720,
+  height: 640,
   pixelRatio: window.devicePixelRatio || 2,
+  OrbitControls,
 });
 engine.setArtwork(createDemoArtwork("dog"));
 engine.setSelection(state.selection, false);
@@ -112,72 +74,39 @@ engine.start();
 
 const cutout = createWebCutoutService();
 const fileInput = document.querySelector("#file") as HTMLInputElement;
+const stageWrap = document.querySelector(".stage-wrap") as HTMLElement;
 
 function resizeStage(): void {
-  const wrap = canvas.parentElement!;
-  const rect = wrap.getBoundingClientRect();
+  const rect = stageWrap.getBoundingClientRect();
   engine.resize(Math.max(1, rect.width), Math.max(1, rect.height), window.devicePixelRatio || 2);
 }
 resizeStage();
-window.addEventListener("resize", resizeStage);
+const observer = new ResizeObserver(() => resizeStage());
+observer.observe(stageWrap);
 
-function pointerPos(ev: PointerEvent): { x: number; y: number } {
-  const rect = canvas.getBoundingClientRect();
-  return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
-}
-
-canvas.addEventListener("pointerdown", (ev) => {
-  canvas.setPointerCapture(ev.pointerId);
-  const p = pointerPos(ev);
-  engine.handlePointer({ ...p, phase: "down" });
-});
-canvas.addEventListener("pointermove", (ev) => {
-  if (!canvas.hasPointerCapture(ev.pointerId)) return;
-  const p = pointerPos(ev);
-  engine.handlePointer({ ...p, phase: "move" });
-});
-canvas.addEventListener("pointerup", (ev) => {
-  const p = pointerPos(ev);
-  engine.handlePointer({ ...p, phase: "up" });
-});
-canvas.addEventListener("pointercancel", (ev) => {
-  const p = pointerPos(ev);
-  engine.handlePointer({ ...p, phase: "up" });
+document.querySelector("#reset")!.addEventListener("click", () => engine.resetCamera());
+document.querySelector("#save")!.addEventListener("click", () => {
+  const url = engine.snapshot();
+  if (!url) return;
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "pvc-charm.png";
+  a.click();
 });
 
-document.querySelector(".rail")!.addEventListener("click", (ev) => {
+document.querySelector(".dock")!.addEventListener("click", (ev) => {
   const btn = (ev.target as HTMLElement).closest("button");
-  if (!btn) return;
-  const tab = btn.dataset.tab;
-  if (tab === "upload" || tab === "clasp" || tab === "lanyard" || tab === "charm") {
-    state.tab = state.tab === tab ? null : tab;
-    if (state.tab === "upload") state.uploadPane = "photo";
-    if (state.tab && state.tab !== "upload") {
-      const groups = groupsForTab(state.tab);
-      state.groupId = groups[0].id;
-    }
-    renderTray();
-    renderRail();
-  }
+  if (!btn?.dataset.tab) return;
+  const tab = btn.dataset.tab as Tab;
+  state.tab = state.tab === tab ? null : tab;
+  renderTray();
+  renderDock();
 });
 
 document.querySelector(".collapse")!.addEventListener("click", () => {
   state.tab = null;
   renderTray();
-  renderRail();
-});
-
-document.querySelector("#pills")!.addEventListener("click", (ev) => {
-  const btn = (ev.target as HTMLElement).closest("button");
-  if (!btn) return;
-  if (btn.dataset.pane === "photo" || btn.dataset.pane === "board") {
-    state.uploadPane = btn.dataset.pane;
-    renderTray();
-    return;
-  }
-  if (!btn.dataset.group) return;
-  state.groupId = btn.dataset.group;
-  renderTray();
+  renderDock();
 });
 
 document.querySelector("#cards")!.addEventListener("click", (ev) => {
@@ -190,7 +119,6 @@ document.querySelector("#cards")!.addEventListener("click", (ev) => {
   if (btn.dataset.demo === "dog" || btn.dataset.demo === "cat" || btn.dataset.demo === "bear") {
     engine.setArtwork(createDemoArtwork(btn.dataset.demo));
     state.uploaded = true;
-    renderRail();
     return;
   }
   if (btn.dataset.board) {
@@ -199,36 +127,8 @@ document.querySelector("#cards")!.addEventListener("click", (ev) => {
     renderTray();
     return;
   }
-  if (!btn.dataset.id || state.tab === "upload") return;
+  if (!btn.dataset.id) return;
   applyItem(state.tab, btn.dataset.id);
-});
-
-document.querySelector(".pay")!.addEventListener("click", () => go("checkout"));
-document.querySelector("#qty-minus")!.addEventListener("click", () => {
-  state.quantity = Math.max(1, state.quantity - 1);
-  renderCheckout();
-});
-document.querySelector("#qty-plus")!.addEventListener("click", () => {
-  state.quantity += 1;
-  renderCheckout();
-});
-document.querySelector("#pay-now")!.addEventListener("click", () => {
-  state.contact = (document.querySelector("#contact") as HTMLInputElement).value;
-  state.address = (document.querySelector("#address") as HTMLTextAreaElement).value;
-  state.orderStep = 0;
-  go("order");
-  window.setTimeout(() => {
-    state.orderStep = 1;
-    renderOrder();
-  }, 1200);
-  window.setTimeout(() => {
-    state.orderStep = 2;
-    renderOrder();
-  }, 2800);
-});
-
-document.querySelectorAll("[data-go]").forEach((el) => {
-  el.addEventListener("click", () => go((el as HTMLElement).dataset.go as Screen));
 });
 
 fileInput.addEventListener("change", async () => {
@@ -244,8 +144,7 @@ fileInput.addEventListener("change", async () => {
     const result = await cutout.processFile(file, showToast);
     engine.setArtwork(result.image);
     state.uploaded = true;
-    showToast(result.message ?? "抠图完成，已生成透明 PVC 挂件");
-    renderRail();
+    showToast(result.message ?? "抠图完成");
   } catch (err) {
     showToast((err as Error).message || "上传失败");
   }
@@ -260,137 +159,66 @@ function applyItem(tab: Exclude<Tab, null>, id: string): void {
     else if (state.selection.charmIds.includes(id)) {
       state.selection.charmIds = state.selection.charmIds.filter((x) => x !== id);
     } else {
-      state.selection.charmIds = [...state.selection.charmIds, id];
+      state.selection.charmIds = [...state.selection.charmIds, id].slice(-2);
     }
   }
-  engine.setSelection(state.selection, true);
+  engine.setSelection(state.selection, false);
   renderTray();
-  renderPrice();
-  renderRail();
+  renderDock();
 }
 
-function renderRail(): void {
-  const upload = document.querySelector(".tab-upload")!;
-  upload.textContent = state.uploaded ? "换图" : "传图";
-  document.querySelectorAll(".rail button").forEach((btn) => {
+function renderDock(): void {
+  document.querySelectorAll(".dock button").forEach((btn) => {
     btn.classList.toggle("is-active", (btn as HTMLElement).dataset.tab === state.tab);
   });
-  const badge = document.querySelector(".badge") as HTMLElement;
-  const count = state.selection.charmIds.length;
-  badge.hidden = count === 0;
-  badge.textContent = String(count);
 }
 
 function renderTray(): void {
   const tray = document.querySelector("#tray")!;
   tray.classList.toggle("is-open", Boolean(state.tab));
   if (!state.tab) return;
-  const pills = document.querySelector("#pills")!;
+  const title = document.querySelector("#tray-title")!;
   const cards = document.querySelector("#cards")!;
   if (state.tab === "upload") {
-    pills.innerHTML = `
-      <button class="pill${state.uploadPane === "photo" ? " is-active" : ""}" data-pane="photo" type="button">${state.uploaded ? "换图" : "传图"}</button>
-      <button class="pill${state.uploadPane === "board" ? " is-active" : ""}" data-pane="board" type="button">板材颜色</button>
+    title.textContent = "换图";
+    cards.scrollLeft = 0;
+    cards.innerHTML = `
+      <button class="card" data-demo="upload" type="button"><span class="thumb-fallback"></span><span>相册上传</span></button>
+      ${DEMO_ARTWORKS.map((d) => `<button class="card" data-demo="${d.id}" type="button"><span class="thumb-fallback"></span><span>${d.label}</span></button>`).join("")}
     `;
-    if (state.uploadPane === "photo") {
-      cards.innerHTML = `
-        <button class="card" data-demo="upload" type="button"><span class="code">+</span><span class="swatch" style="background:#3ecf8e"></span><span>相册上传</span></button>
-        <button class="card" data-demo="dog" type="button"><span class="code">01</span><span class="swatch" style="background:#e84040"></span><span>示例小狗</span></button>
-        <button class="card" data-demo="cat" type="button"><span class="code">02</span><span class="swatch" style="background:#ffba5c"></span><span>示例小猫</span></button>
-        <button class="card" data-demo="bear" type="button"><span class="code">03</span><span class="swatch" style="background:#d69658"></span><span>示例小熊</span></button>
-      `;
-    } else {
-      cards.innerHTML = BOARD_COLORS.map(
-        (c) => `<button class="card${state.selection.boardColorId === c.id ? " is-selected" : ""}" data-board="${c.id}" type="button">
-          <span class="code">${c.code}</span>
-          <span class="swatch glass" style="background:${c.swatch}"></span>
-          <span>${c.name}</span>
-        </button>`,
-      ).join("");
-    }
     return;
   }
-  const groups = groupsForTab(state.tab);
-  pills.innerHTML = groups
-    .map((g) => `<button class="pill${g.id === state.groupId ? " is-active" : ""}" data-group="${g.id}" type="button">${g.label}</button>`)
-    .join("");
-  const group = groups.find((g) => g.id === state.groupId) ?? groups[0];
-  cards.innerHTML = group.items.map((item) => cardHtml(item, group, state.selection)).join("");
-}
-
-function cardHtml(item: ReturnType<typeof getItem>, _group: CatalogGroup, selection: DiySelection): string {
-  const selected =
-    item.kind === "clasp"
-      ? selection.claspId === item.id
-      : item.kind === "lanyard"
-        ? selection.lanyardId === item.id
-        : item.miniKind === "clear"
-          ? selection.charmIds.length === 0
-          : selection.charmIds.includes(item.id);
-  return `<button class="card${selected ? " is-selected" : ""}" data-id="${item.id}" type="button">
-    <span class="code">${item.code}</span>
-    <span class="swatch" style="background:${item.swatch}"></span>
-    <span>${item.name}</span>
-  </button>`;
-}
-
-function renderPrice(): void {
-  const price = computePrice(state.selection, 1);
-  (document.querySelector(".pay") as HTMLButtonElement).textContent = `${formatYuan(price.unit)} 支付`;
-}
-
-function go(screen: Screen): void {
-  state.screen = screen;
-  document.querySelectorAll(".screen").forEach((el) => {
-    el.classList.toggle("is-active", (el as HTMLElement).dataset.screen === screen);
-  });
-  if (screen === "checkout") {
-    state.snapshot = engine.snapshot();
-    renderCheckout();
+  if (state.tab === "board") {
+    title.textContent = "底板";
+    cards.scrollLeft = 0;
+    cards.innerHTML = BOARD_COLORS.map((c) =>
+      tile(c.id, c.code, c.name, state.thumbs.get(c.id) ?? "", state.selection.boardColorId === c.id, "board"),
+    ).join("");
+    return;
   }
-  if (screen === "order") renderOrder();
-  if (screen === "diy") requestAnimationFrame(resizeStage);
-}
-
-function renderCheckout(): void {
-  const price = computePrice(state.selection, state.quantity);
-  (document.querySelector("#checkout-thumb") as HTMLImageElement).src = state.snapshot;
-  (document.querySelector("#qty-val") as HTMLElement).textContent = String(state.quantity);
-  (document.querySelector("#contact") as HTMLInputElement).value = state.contact;
-  (document.querySelector("#address") as HTMLTextAreaElement).value = state.address;
-  document.querySelector("#checkout-lines")!.innerHTML = price.lines
-    .map((line) => `<div class="line"><span>${line.label}</span><span>${formatYuan(line.amount)}</span></div>`)
+  const groups = state.tab === "clasp" ? CLASP_GROUPS : state.tab === "lanyard" ? LANYARD_GROUPS : CHARM_GROUPS;
+  title.textContent = state.tab === "clasp" ? "扣件" : state.tab === "lanyard" ? "挂绳" : "小挂件";
+  const items = groups.flatMap((g) => g.items);
+  cards.scrollLeft = 0;
+  cards.innerHTML = items
+    .map((item) => {
+      const selected =
+        item.kind === "clasp"
+          ? state.selection.claspId === item.id
+          : item.kind === "lanyard"
+            ? state.selection.lanyardId === item.id
+            : item.miniKind === "clear"
+              ? state.selection.charmIds.length === 0
+              : state.selection.charmIds.includes(item.id);
+      return tile(item.id, item.code, item.name, item.thumbUrl || state.thumbs.get(item.id) || "", selected, "id");
+    })
     .join("");
-  (document.querySelector("#checkout-total") as HTMLElement).textContent = formatYuan(price.total);
 }
 
-function renderOrder(): void {
-  const price = computePrice(state.selection, state.quantity);
-  document.querySelectorAll(".timeline li").forEach((li) => {
-    const step = Number((li as HTMLElement).dataset.step);
-    (li as HTMLElement).style.opacity = step <= state.orderStep ? "1" : "0.4";
-    (li as HTMLElement).style.fontWeight = step === state.orderStep ? "700" : "400";
-  });
-  document.querySelector("#order-lines")!.innerHTML =
-    price.lines.map((line) => `<div class="line"><span>${line.label}</span><span>${formatYuan(line.amount)}</span></div>`).join("") +
-    `<div class="line"><span>数量</span><span>${state.quantity}</span></div>` +
-    `<div class="line"><span>收货</span><span>${state.contact} · ${state.address}</span></div>` +
-    `<div class="line"><span>合计</span><span>${formatYuan(price.total)}</span></div>`;
-  const artwork = engine.getArtwork();
-  if (artwork) state.factory = buildFactoryPackage(artwork, state.selection, engine.getCharmBuild());
-  const factory = state.factory;
-  if (!factory) return;
-  document.querySelector("#factory")!.innerHTML = `
-    <h2>工厂生产包</h2>
-    <p>300 dpi 印刷图</p>
-    <img alt="印刷图" src="${factory.printPngDataUrl}" />
-    <p>刀模轮廓</p>
-    <img alt="刀模" src="${factory.contourPngDataUrl}" />
-    <p>白墨遮罩</p>
-    <img alt="白墨" src="${factory.whiteInkPngDataUrl}" />
-    <p>配件 BOM</p>
-    <pre>${escapeHtml(JSON.stringify(factory.bom, null, 2))}</pre>
-  `;
+function tile(id: string, _code: string, name: string, thumb: string, selected = false, kind: "id" | "board" | "" = "id"): string {
+  const attr = kind === "board" ? `data-board="${id}"` : kind === "id" && !["upload", "dog", "cat", "bear"].includes(id) ? `data-id="${id}"` : `data-demo-id="${id}"`;
+  const img = thumb ? `<img alt="" src="${thumb}" />` : `<span class="thumb-fallback"></span>`;
+  return `<button class="card${selected ? " is-selected" : ""}" ${attr} type="button">${img}<span>${name}</span></button>`;
 }
 
 function showToast(message: string): void {
@@ -401,20 +229,76 @@ function showToast(message: string): void {
   (showToast as unknown as { t?: number }).t = window.setTimeout(() => toast.classList.remove("is-on"), 2200);
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+function renderThumbs(): void {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setSize(120, 120, false);
+  renderer.setClearColor(0xf4f1ea, 1);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
+  camera.position.set(0.4, 0.3, 4.2);
+  camera.lookAt(0, 0, 0);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d2c8, 0.8));
+  const key = new THREE.DirectionalLight(0xffffff, 1.6);
+  key.position.set(-2, 3, 4);
+  scene.add(key);
+
+  const snap = (id: string, obj: THREE.Object3D) => {
+    scene.add(obj);
+    const box = new THREE.Box3().setFromObject(obj);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    obj.position.sub(center);
+    const dist = Math.max(size.x, size.y, size.z, 0.8) * 2.1;
+    camera.position.set(dist * 0.18, dist * 0.12, dist);
+    camera.lookAt(0, 0, 0);
+    renderer.render(scene, camera);
+    state.thumbs.set(id, renderer.domElement.toDataURL("image/png"));
+    scene.remove(obj);
+  };
+
+  for (const item of [...CLASP_GROUPS, ...CHARM_GROUPS].flatMap((g) => g.items)) {
+    if (item.kind === "clasp") snap(item.id, buildClasp(THREE, item).group);
+    else if (item.miniKind !== "clear") snap(item.id, buildMiniCharm(THREE, item));
+  }
+  const from = new THREE.Vector3(0, 1.1, 0);
+  const to = new THREE.Vector3(0, -1.1, 0);
+  for (const item of LANYARD_GROUPS.flatMap((g) => g.items)) {
+    if (item.lanyardStyle === "chain") snap(item.id, buildVerticalChain(THREE, from, to, item.metal));
+    else if (item.lanyardStyle === "ball") snap(item.id, buildBallChain(THREE, from, to));
+    else if (item.lanyardStyle === "braid") snap(item.id, buildBraidLanyard(THREE, item, from, 0.4, -1.4));
+    else {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.55, 0.08, 12, 28),
+        new THREE.MeshPhysicalMaterial({ color: 0xe4ebf2, metalness: 1, roughness: 0.1 }),
+      );
+      snap(item.id, ring);
+    }
+  }
+  for (const board of BOARD_COLORS) {
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.9, 0.9, 0.18, 32),
+      new THREE.MeshPhysicalMaterial({
+        color: board.color,
+        transparent: true,
+        opacity: Math.max(0.35, board.opacity),
+        roughness: board.roughness,
+        clearcoat: 1,
+      }),
+    );
+    mesh.rotation.x = Math.PI / 2.4;
+    snap(board.id, mesh);
+  }
+  renderer.dispose();
+  renderTray();
 }
 
-renderRail();
-renderPrice();
+renderDock();
 renderTray();
+requestAnimationFrame(() => renderThumbs());
 
 (window as unknown as { __pvc: unknown }).__pvc = {
   engine,
   state,
   applyItem,
-  go,
   createDemoArtwork,
-  CHARM_GROUPS,
-  DEMO_ARTWORKS,
 };

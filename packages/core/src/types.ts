@@ -17,14 +17,15 @@ export type CatalogItem = {
   name: string;
   price: number;
   swatch: string;
-  metal?: "silver" | "gold" | "black" | "blue" | "coral" | "pink" | "green";
-  lanyardStyle?: "braid" | "chain" | "none";
+  metal?: "silver" | "gold" | "black" | "blue" | "coral" | "pink" | "green" | "mint" | "yellow";
+  lanyardStyle?: "braid" | "chain" | "ball" | "none";
   chainLength?: "short" | "long";
   braidPalette?: [string, string];
   wrapColor?: string;
   tagColor?: string;
   miniKind?: "flower" | "sushi" | "bottle" | "coffee" | "racket" | "clear";
   sizeCm?: number;
+  thumbUrl?: string;
 };
 
 export type CatalogGroup = {

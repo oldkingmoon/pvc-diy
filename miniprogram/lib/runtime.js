@@ -26,6 +26,7 @@ __export(runtime_exports, {
   CutoutService: () => CutoutService,
   DEFAULT_SELECTION: () => DEFAULT_SELECTION,
   DEMO_ARTWORKS: () => DEMO_ARTWORKS,
+  OrbitControls: () => OrbitControls,
   THREE: () => three_module_exports,
   WechatPlatform: () => WechatPlatform,
   buildFactoryPackage: () => buildFactoryPackage,
@@ -25913,15 +25914,15 @@ var AnimationAction = class {
     return this.warp(this._effectiveTimeScale, 0, duration);
   }
   warp(startTimeScale, endTimeScale, duration) {
-    const mixer = this._mixer, now3 = mixer.time, timeScale = this.timeScale;
+    const mixer = this._mixer, now2 = mixer.time, timeScale = this.timeScale;
     let interpolant = this._timeScaleInterpolant;
     if (interpolant === null) {
       interpolant = mixer._lendControlInterpolant();
       this._timeScaleInterpolant = interpolant;
     }
     const times = interpolant.parameterPositions, values = interpolant.sampleValues;
-    times[0] = now3;
-    times[1] = now3 + duration;
+    times[0] = now2;
+    times[1] = now2 + duration;
     values[0] = startTimeScale / timeScale;
     values[1] = endTimeScale / timeScale;
     return this;
@@ -26121,16 +26122,16 @@ var AnimationAction = class {
     }
   }
   _scheduleFading(duration, weightNow, weightThen) {
-    const mixer = this._mixer, now3 = mixer.time;
+    const mixer = this._mixer, now2 = mixer.time;
     let interpolant = this._weightInterpolant;
     if (interpolant === null) {
       interpolant = mixer._lendControlInterpolant();
       this._weightInterpolant = interpolant;
     }
     const times = interpolant.parameterPositions, values = interpolant.sampleValues;
-    times[0] = now3;
+    times[0] = now2;
     values[0] = weightNow;
-    times[1] = now3 + duration;
+    times[1] = now2 + duration;
     values[1] = weightThen;
     return this;
   }
@@ -29520,91 +29521,682 @@ var WechatPlatform = class {
   }
 };
 
+// ../node_modules/three-platformize/examples/jsm/controls/OrbitControls.js
+var _changeEvent = { type: "change" };
+var _startEvent = { type: "start" };
+var _endEvent = { type: "end" };
+var OrbitControls = class extends EventDispatcher {
+  constructor(object, domElement) {
+    super();
+    if (domElement === void 0) console.warn('THREE.OrbitControls: The second parameter "domElement" is now mandatory.');
+    if (domElement === $document) console.error('THREE.OrbitControls: "document" should not be used as the target "domElement". Please use "renderer.domElement" instead.');
+    this.object = object;
+    this.domElement = domElement;
+    this.domElement.style.touchAction = "none";
+    this.enabled = true;
+    this.target = new Vector3();
+    this.minDistance = 0;
+    this.maxDistance = Infinity;
+    this.minZoom = 0;
+    this.maxZoom = Infinity;
+    this.minPolarAngle = 0;
+    this.maxPolarAngle = Math.PI;
+    this.minAzimuthAngle = -Infinity;
+    this.maxAzimuthAngle = Infinity;
+    this.enableDamping = false;
+    this.dampingFactor = 0.05;
+    this.enableZoom = true;
+    this.zoomSpeed = 1;
+    this.enableRotate = true;
+    this.rotateSpeed = 1;
+    this.enablePan = true;
+    this.panSpeed = 1;
+    this.screenSpacePanning = true;
+    this.keyPanSpeed = 7;
+    this.autoRotate = false;
+    this.autoRotateSpeed = 2;
+    this.keys = { LEFT: "ArrowLeft", UP: "ArrowUp", RIGHT: "ArrowRight", BOTTOM: "ArrowDown" };
+    this.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN };
+    this.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN };
+    this.target0 = this.target.clone();
+    this.position0 = this.object.position.clone();
+    this.zoom0 = this.object.zoom;
+    this._domElementKeyEvents = null;
+    this.getPolarAngle = function() {
+      return spherical.phi;
+    };
+    this.getAzimuthalAngle = function() {
+      return spherical.theta;
+    };
+    this.getDistance = function() {
+      return this.object.position.distanceTo(this.target);
+    };
+    this.listenToKeyEvents = function(domElement2) {
+      domElement2.addEventListener("keydown", onKeyDown);
+      this._domElementKeyEvents = domElement2;
+    };
+    this.saveState = function() {
+      scope.target0.copy(scope.target);
+      scope.position0.copy(scope.object.position);
+      scope.zoom0 = scope.object.zoom;
+    };
+    this.reset = function() {
+      scope.target.copy(scope.target0);
+      scope.object.position.copy(scope.position0);
+      scope.object.zoom = scope.zoom0;
+      scope.object.updateProjectionMatrix();
+      scope.dispatchEvent(_changeEvent);
+      scope.update();
+      state = STATE.NONE;
+    };
+    this.update = function() {
+      const offset = new Vector3();
+      const quat = new Quaternion().setFromUnitVectors(object.up, new Vector3(0, 1, 0));
+      const quatInverse = quat.clone().invert();
+      const lastPosition = new Vector3();
+      const lastQuaternion = new Quaternion();
+      const twoPI = 2 * Math.PI;
+      return function update() {
+        const position = scope.object.position;
+        offset.copy(position).sub(scope.target);
+        offset.applyQuaternion(quat);
+        spherical.setFromVector3(offset);
+        if (scope.autoRotate && state === STATE.NONE) {
+          rotateLeft(getAutoRotationAngle());
+        }
+        if (scope.enableDamping) {
+          spherical.theta += sphericalDelta.theta * scope.dampingFactor;
+          spherical.phi += sphericalDelta.phi * scope.dampingFactor;
+        } else {
+          spherical.theta += sphericalDelta.theta;
+          spherical.phi += sphericalDelta.phi;
+        }
+        let min = scope.minAzimuthAngle;
+        let max = scope.maxAzimuthAngle;
+        if (isFinite(min) && isFinite(max)) {
+          if (min < -Math.PI) min += twoPI;
+          else if (min > Math.PI) min -= twoPI;
+          if (max < -Math.PI) max += twoPI;
+          else if (max > Math.PI) max -= twoPI;
+          if (min <= max) {
+            spherical.theta = Math.max(min, Math.min(max, spherical.theta));
+          } else {
+            spherical.theta = spherical.theta > (min + max) / 2 ? Math.max(min, spherical.theta) : Math.min(max, spherical.theta);
+          }
+        }
+        spherical.phi = Math.max(scope.minPolarAngle, Math.min(scope.maxPolarAngle, spherical.phi));
+        spherical.makeSafe();
+        spherical.radius *= scale;
+        spherical.radius = Math.max(scope.minDistance, Math.min(scope.maxDistance, spherical.radius));
+        if (scope.enableDamping === true) {
+          scope.target.addScaledVector(panOffset, scope.dampingFactor);
+        } else {
+          scope.target.add(panOffset);
+        }
+        offset.setFromSpherical(spherical);
+        offset.applyQuaternion(quatInverse);
+        position.copy(scope.target).add(offset);
+        scope.object.lookAt(scope.target);
+        if (scope.enableDamping === true) {
+          sphericalDelta.theta *= 1 - scope.dampingFactor;
+          sphericalDelta.phi *= 1 - scope.dampingFactor;
+          panOffset.multiplyScalar(1 - scope.dampingFactor);
+        } else {
+          sphericalDelta.set(0, 0, 0);
+          panOffset.set(0, 0, 0);
+        }
+        scale = 1;
+        if (zoomChanged || lastPosition.distanceToSquared(scope.object.position) > EPS || 8 * (1 - lastQuaternion.dot(scope.object.quaternion)) > EPS) {
+          scope.dispatchEvent(_changeEvent);
+          lastPosition.copy(scope.object.position);
+          lastQuaternion.copy(scope.object.quaternion);
+          zoomChanged = false;
+          return true;
+        }
+        return false;
+      };
+    }();
+    this.dispose = function() {
+      scope.domElement.removeEventListener("contextmenu", onContextMenu);
+      scope.domElement.removeEventListener("pointerdown", onPointerDown);
+      scope.domElement.removeEventListener("pointercancel", onPointerCancel);
+      scope.domElement.removeEventListener("wheel", onMouseWheel);
+      scope.domElement.removeEventListener("pointermove", onPointerMove);
+      scope.domElement.removeEventListener("pointerup", onPointerUp);
+      if (scope._domElementKeyEvents !== null) {
+        scope._domElementKeyEvents.removeEventListener("keydown", onKeyDown);
+      }
+    };
+    const scope = this;
+    const STATE = {
+      NONE: -1,
+      ROTATE: 0,
+      DOLLY: 1,
+      PAN: 2,
+      TOUCH_ROTATE: 3,
+      TOUCH_PAN: 4,
+      TOUCH_DOLLY_PAN: 5,
+      TOUCH_DOLLY_ROTATE: 6
+    };
+    let state = STATE.NONE;
+    const EPS = 1e-6;
+    const spherical = new Spherical();
+    const sphericalDelta = new Spherical();
+    let scale = 1;
+    const panOffset = new Vector3();
+    let zoomChanged = false;
+    const rotateStart = new Vector2();
+    const rotateEnd = new Vector2();
+    const rotateDelta = new Vector2();
+    const panStart = new Vector2();
+    const panEnd = new Vector2();
+    const panDelta = new Vector2();
+    const dollyStart = new Vector2();
+    const dollyEnd = new Vector2();
+    const dollyDelta = new Vector2();
+    const pointers = [];
+    const pointerPositions = {};
+    function getAutoRotationAngle() {
+      return 2 * Math.PI / 60 / 60 * scope.autoRotateSpeed;
+    }
+    function getZoomScale() {
+      return Math.pow(0.95, scope.zoomSpeed);
+    }
+    function rotateLeft(angle) {
+      sphericalDelta.theta -= angle;
+    }
+    function rotateUp(angle) {
+      sphericalDelta.phi -= angle;
+    }
+    const panLeft = function() {
+      const v = new Vector3();
+      return function panLeft2(distance, objectMatrix) {
+        v.setFromMatrixColumn(objectMatrix, 0);
+        v.multiplyScalar(-distance);
+        panOffset.add(v);
+      };
+    }();
+    const panUp = function() {
+      const v = new Vector3();
+      return function panUp2(distance, objectMatrix) {
+        if (scope.screenSpacePanning === true) {
+          v.setFromMatrixColumn(objectMatrix, 1);
+        } else {
+          v.setFromMatrixColumn(objectMatrix, 0);
+          v.crossVectors(scope.object.up, v);
+        }
+        v.multiplyScalar(distance);
+        panOffset.add(v);
+      };
+    }();
+    const pan = function() {
+      const offset = new Vector3();
+      return function pan2(deltaX, deltaY) {
+        const element = scope.domElement;
+        if (scope.object.isPerspectiveCamera) {
+          const position = scope.object.position;
+          offset.copy(position).sub(scope.target);
+          let targetDistance = offset.length();
+          targetDistance *= Math.tan(scope.object.fov / 2 * Math.PI / 180);
+          panLeft(2 * deltaX * targetDistance / element.clientHeight, scope.object.matrix);
+          panUp(2 * deltaY * targetDistance / element.clientHeight, scope.object.matrix);
+        } else if (scope.object.isOrthographicCamera) {
+          panLeft(deltaX * (scope.object.right - scope.object.left) / scope.object.zoom / element.clientWidth, scope.object.matrix);
+          panUp(deltaY * (scope.object.top - scope.object.bottom) / scope.object.zoom / element.clientHeight, scope.object.matrix);
+        } else {
+          console.warn("WARNING: OrbitControls.js encountered an unknown camera type - pan disabled.");
+          scope.enablePan = false;
+        }
+      };
+    }();
+    function dollyOut(dollyScale) {
+      if (scope.object.isPerspectiveCamera) {
+        scale /= dollyScale;
+      } else if (scope.object.isOrthographicCamera) {
+        scope.object.zoom = Math.max(scope.minZoom, Math.min(scope.maxZoom, scope.object.zoom * dollyScale));
+        scope.object.updateProjectionMatrix();
+        zoomChanged = true;
+      } else {
+        console.warn("WARNING: OrbitControls.js encountered an unknown camera type - dolly/zoom disabled.");
+        scope.enableZoom = false;
+      }
+    }
+    function dollyIn(dollyScale) {
+      if (scope.object.isPerspectiveCamera) {
+        scale *= dollyScale;
+      } else if (scope.object.isOrthographicCamera) {
+        scope.object.zoom = Math.max(scope.minZoom, Math.min(scope.maxZoom, scope.object.zoom / dollyScale));
+        scope.object.updateProjectionMatrix();
+        zoomChanged = true;
+      } else {
+        console.warn("WARNING: OrbitControls.js encountered an unknown camera type - dolly/zoom disabled.");
+        scope.enableZoom = false;
+      }
+    }
+    function handleMouseDownRotate(event) {
+      rotateStart.set(event.clientX, event.clientY);
+    }
+    function handleMouseDownDolly(event) {
+      dollyStart.set(event.clientX, event.clientY);
+    }
+    function handleMouseDownPan(event) {
+      panStart.set(event.clientX, event.clientY);
+    }
+    function handleMouseMoveRotate(event) {
+      rotateEnd.set(event.clientX, event.clientY);
+      rotateDelta.subVectors(rotateEnd, rotateStart).multiplyScalar(scope.rotateSpeed);
+      const element = scope.domElement;
+      rotateLeft(2 * Math.PI * rotateDelta.x / element.clientHeight);
+      rotateUp(2 * Math.PI * rotateDelta.y / element.clientHeight);
+      rotateStart.copy(rotateEnd);
+      scope.update();
+    }
+    function handleMouseMoveDolly(event) {
+      dollyEnd.set(event.clientX, event.clientY);
+      dollyDelta.subVectors(dollyEnd, dollyStart);
+      if (dollyDelta.y > 0) {
+        dollyOut(getZoomScale());
+      } else if (dollyDelta.y < 0) {
+        dollyIn(getZoomScale());
+      }
+      dollyStart.copy(dollyEnd);
+      scope.update();
+    }
+    function handleMouseMovePan(event) {
+      panEnd.set(event.clientX, event.clientY);
+      panDelta.subVectors(panEnd, panStart).multiplyScalar(scope.panSpeed);
+      pan(panDelta.x, panDelta.y);
+      panStart.copy(panEnd);
+      scope.update();
+    }
+    function handleMouseWheel(event) {
+      if (event.deltaY < 0) {
+        dollyIn(getZoomScale());
+      } else if (event.deltaY > 0) {
+        dollyOut(getZoomScale());
+      }
+      scope.update();
+    }
+    function handleKeyDown(event) {
+      let needsUpdate = false;
+      switch (event.code) {
+        case scope.keys.UP:
+          pan(0, scope.keyPanSpeed);
+          needsUpdate = true;
+          break;
+        case scope.keys.BOTTOM:
+          pan(0, -scope.keyPanSpeed);
+          needsUpdate = true;
+          break;
+        case scope.keys.LEFT:
+          pan(scope.keyPanSpeed, 0);
+          needsUpdate = true;
+          break;
+        case scope.keys.RIGHT:
+          pan(-scope.keyPanSpeed, 0);
+          needsUpdate = true;
+          break;
+      }
+      if (needsUpdate) {
+        event.preventDefault();
+        scope.update();
+      }
+    }
+    function handleTouchStartRotate() {
+      if (pointers.length === 1) {
+        rotateStart.set(pointers[0].pageX, pointers[0].pageY);
+      } else {
+        const x = 0.5 * (pointers[0].pageX + pointers[1].pageX);
+        const y = 0.5 * (pointers[0].pageY + pointers[1].pageY);
+        rotateStart.set(x, y);
+      }
+    }
+    function handleTouchStartPan() {
+      if (pointers.length === 1) {
+        panStart.set(pointers[0].pageX, pointers[0].pageY);
+      } else {
+        const x = 0.5 * (pointers[0].pageX + pointers[1].pageX);
+        const y = 0.5 * (pointers[0].pageY + pointers[1].pageY);
+        panStart.set(x, y);
+      }
+    }
+    function handleTouchStartDolly() {
+      const dx = pointers[0].pageX - pointers[1].pageX;
+      const dy = pointers[0].pageY - pointers[1].pageY;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      dollyStart.set(0, distance);
+    }
+    function handleTouchStartDollyPan() {
+      if (scope.enableZoom) handleTouchStartDolly();
+      if (scope.enablePan) handleTouchStartPan();
+    }
+    function handleTouchStartDollyRotate() {
+      if (scope.enableZoom) handleTouchStartDolly();
+      if (scope.enableRotate) handleTouchStartRotate();
+    }
+    function handleTouchMoveRotate(event) {
+      if (pointers.length == 1) {
+        rotateEnd.set(event.pageX, event.pageY);
+      } else {
+        const position = getSecondPointerPosition(event);
+        const x = 0.5 * (event.pageX + position.x);
+        const y = 0.5 * (event.pageY + position.y);
+        rotateEnd.set(x, y);
+      }
+      rotateDelta.subVectors(rotateEnd, rotateStart).multiplyScalar(scope.rotateSpeed);
+      const element = scope.domElement;
+      rotateLeft(2 * Math.PI * rotateDelta.x / element.clientHeight);
+      rotateUp(2 * Math.PI * rotateDelta.y / element.clientHeight);
+      rotateStart.copy(rotateEnd);
+    }
+    function handleTouchMovePan(event) {
+      if (pointers.length === 1) {
+        panEnd.set(event.pageX, event.pageY);
+      } else {
+        const position = getSecondPointerPosition(event);
+        const x = 0.5 * (event.pageX + position.x);
+        const y = 0.5 * (event.pageY + position.y);
+        panEnd.set(x, y);
+      }
+      panDelta.subVectors(panEnd, panStart).multiplyScalar(scope.panSpeed);
+      pan(panDelta.x, panDelta.y);
+      panStart.copy(panEnd);
+    }
+    function handleTouchMoveDolly(event) {
+      const position = getSecondPointerPosition(event);
+      const dx = event.pageX - position.x;
+      const dy = event.pageY - position.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      dollyEnd.set(0, distance);
+      dollyDelta.set(0, Math.pow(dollyEnd.y / dollyStart.y, scope.zoomSpeed));
+      dollyOut(dollyDelta.y);
+      dollyStart.copy(dollyEnd);
+    }
+    function handleTouchMoveDollyPan(event) {
+      if (scope.enableZoom) handleTouchMoveDolly(event);
+      if (scope.enablePan) handleTouchMovePan(event);
+    }
+    function handleTouchMoveDollyRotate(event) {
+      if (scope.enableZoom) handleTouchMoveDolly(event);
+      if (scope.enableRotate) handleTouchMoveRotate(event);
+    }
+    function onPointerDown(event) {
+      if (scope.enabled === false) return;
+      if (pointers.length === 0) {
+        scope.domElement.setPointerCapture(event.pointerId);
+        scope.domElement.addEventListener("pointermove", onPointerMove);
+        scope.domElement.addEventListener("pointerup", onPointerUp);
+      }
+      addPointer(event);
+      if (event.pointerType === "touch") {
+        onTouchStart(event);
+      } else {
+        onMouseDown(event);
+      }
+    }
+    function onPointerMove(event) {
+      if (scope.enabled === false) return;
+      if (event.pointerType === "touch") {
+        onTouchMove(event);
+      } else {
+        onMouseMove(event);
+      }
+    }
+    function onPointerUp(event) {
+      if (scope.enabled === false) return;
+      if (event.pointerType === "touch") {
+        onTouchEnd();
+      } else {
+        onMouseUp();
+      }
+      removePointer(event);
+      if (pointers.length === 0) {
+        scope.domElement.releasePointerCapture(event.pointerId);
+        scope.domElement.removeEventListener("pointermove", onPointerMove);
+        scope.domElement.removeEventListener("pointerup", onPointerUp);
+      }
+    }
+    function onPointerCancel(event) {
+      removePointer(event);
+    }
+    function onMouseDown(event) {
+      let mouseAction;
+      switch (event.button) {
+        case 0:
+          mouseAction = scope.mouseButtons.LEFT;
+          break;
+        case 1:
+          mouseAction = scope.mouseButtons.MIDDLE;
+          break;
+        case 2:
+          mouseAction = scope.mouseButtons.RIGHT;
+          break;
+        default:
+          mouseAction = -1;
+      }
+      switch (mouseAction) {
+        case MOUSE.DOLLY:
+          if (scope.enableZoom === false) return;
+          handleMouseDownDolly(event);
+          state = STATE.DOLLY;
+          break;
+        case MOUSE.ROTATE:
+          if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            if (scope.enablePan === false) return;
+            handleMouseDownPan(event);
+            state = STATE.PAN;
+          } else {
+            if (scope.enableRotate === false) return;
+            handleMouseDownRotate(event);
+            state = STATE.ROTATE;
+          }
+          break;
+        case MOUSE.PAN:
+          if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            if (scope.enableRotate === false) return;
+            handleMouseDownRotate(event);
+            state = STATE.ROTATE;
+          } else {
+            if (scope.enablePan === false) return;
+            handleMouseDownPan(event);
+            state = STATE.PAN;
+          }
+          break;
+        default:
+          state = STATE.NONE;
+      }
+      if (state !== STATE.NONE) {
+        scope.dispatchEvent(_startEvent);
+      }
+    }
+    function onMouseMove(event) {
+      if (scope.enabled === false) return;
+      switch (state) {
+        case STATE.ROTATE:
+          if (scope.enableRotate === false) return;
+          handleMouseMoveRotate(event);
+          break;
+        case STATE.DOLLY:
+          if (scope.enableZoom === false) return;
+          handleMouseMoveDolly(event);
+          break;
+        case STATE.PAN:
+          if (scope.enablePan === false) return;
+          handleMouseMovePan(event);
+          break;
+      }
+    }
+    function onMouseUp(event) {
+      scope.dispatchEvent(_endEvent);
+      state = STATE.NONE;
+    }
+    function onMouseWheel(event) {
+      if (scope.enabled === false || scope.enableZoom === false || state !== STATE.NONE && state !== STATE.ROTATE) return;
+      event.preventDefault();
+      scope.dispatchEvent(_startEvent);
+      handleMouseWheel(event);
+      scope.dispatchEvent(_endEvent);
+    }
+    function onKeyDown(event) {
+      if (scope.enabled === false || scope.enablePan === false) return;
+      handleKeyDown(event);
+    }
+    function onTouchStart(event) {
+      trackPointer(event);
+      switch (pointers.length) {
+        case 1:
+          switch (scope.touches.ONE) {
+            case TOUCH.ROTATE:
+              if (scope.enableRotate === false) return;
+              handleTouchStartRotate();
+              state = STATE.TOUCH_ROTATE;
+              break;
+            case TOUCH.PAN:
+              if (scope.enablePan === false) return;
+              handleTouchStartPan();
+              state = STATE.TOUCH_PAN;
+              break;
+            default:
+              state = STATE.NONE;
+          }
+          break;
+        case 2:
+          switch (scope.touches.TWO) {
+            case TOUCH.DOLLY_PAN:
+              if (scope.enableZoom === false && scope.enablePan === false) return;
+              handleTouchStartDollyPan();
+              state = STATE.TOUCH_DOLLY_PAN;
+              break;
+            case TOUCH.DOLLY_ROTATE:
+              if (scope.enableZoom === false && scope.enableRotate === false) return;
+              handleTouchStartDollyRotate();
+              state = STATE.TOUCH_DOLLY_ROTATE;
+              break;
+            default:
+              state = STATE.NONE;
+          }
+          break;
+        default:
+          state = STATE.NONE;
+      }
+      if (state !== STATE.NONE) {
+        scope.dispatchEvent(_startEvent);
+      }
+    }
+    function onTouchMove(event) {
+      trackPointer(event);
+      switch (state) {
+        case STATE.TOUCH_ROTATE:
+          if (scope.enableRotate === false) return;
+          handleTouchMoveRotate(event);
+          scope.update();
+          break;
+        case STATE.TOUCH_PAN:
+          if (scope.enablePan === false) return;
+          handleTouchMovePan(event);
+          scope.update();
+          break;
+        case STATE.TOUCH_DOLLY_PAN:
+          if (scope.enableZoom === false && scope.enablePan === false) return;
+          handleTouchMoveDollyPan(event);
+          scope.update();
+          break;
+        case STATE.TOUCH_DOLLY_ROTATE:
+          if (scope.enableZoom === false && scope.enableRotate === false) return;
+          handleTouchMoveDollyRotate(event);
+          scope.update();
+          break;
+        default:
+          state = STATE.NONE;
+      }
+    }
+    function onTouchEnd(event) {
+      scope.dispatchEvent(_endEvent);
+      state = STATE.NONE;
+    }
+    function onContextMenu(event) {
+      if (scope.enabled === false) return;
+      event.preventDefault();
+    }
+    function addPointer(event) {
+      pointers.push(event);
+    }
+    function removePointer(event) {
+      delete pointerPositions[event.pointerId];
+      for (let i = 0; i < pointers.length; i++) {
+        if (pointers[i].pointerId == event.pointerId) {
+          pointers.splice(i, 1);
+          return;
+        }
+      }
+    }
+    function trackPointer(event) {
+      let position = pointerPositions[event.pointerId];
+      if (position === void 0) {
+        position = new Vector2();
+        pointerPositions[event.pointerId] = position;
+      }
+      position.set(event.pageX, event.pageY);
+    }
+    function getSecondPointerPosition(event) {
+      const pointer = event.pointerId === pointers[0].pointerId ? pointers[1] : pointers[0];
+      return pointerPositions[pointer.pointerId];
+    }
+    scope.domElement.addEventListener("contextmenu", onContextMenu);
+    scope.domElement.addEventListener("pointerdown", onPointerDown);
+    scope.domElement.addEventListener("pointercancel", onPointerCancel);
+    scope.domElement.addEventListener("wheel", onMouseWheel, { passive: false });
+    this.update();
+  }
+};
+
 // ../packages/core/src/boardColors.ts
 var BOARD_COLORS = [
-  board("board-clear", "01", "\u9AD8\u900F\u65E0\u8272", "#F4FBFF", 16251903, 16055295, 2.6, 1, 0, 16777215, 14278115),
-  board("board-iridescent", "02", "\u70AB\u5F69\u5E7B\u5F69", "#E8F4FF", 16251903, 15398655, 2.2, 1, 1, 16050431, 15194098),
-  board("board-neon-yellow", "03", "\u8367\u5149\u9EC4", "#C8E61E", 13166110, 11981844, 0.85, 0.92, 0, 15138634, 14018666),
-  board("board-cerulean", "04", "\u6D77\u84DD\u8272", "#1E78C8", 1997e3, 1466016, 0.9, 0.9, 0, 4890858, 9352920),
-  board("board-amber", "05", "\u7425\u73C0\u6A59", "#E67612", 15103506, 12869132, 0.88, 0.9, 0, 16751162, 14726282),
-  board("board-magenta", "06", "\u73AB\u7EA2\u8272", "#C81E78", 13115e3, 10491488, 0.88, 0.9, 0, 15682208, 14262462),
-  board("board-emerald", "07", "\u7956\u6BCD\u7EFF", "#128A38", 1215032, 879659, 0.9, 0.9, 0, 3129186, 10406315),
-  board("board-espresso", "08", "\u9ED1\u8336\u8272", "#3A1B0E", 3808014, 2757129, 0.7, 0.82, 0, 6961700, 12034968)
+  { id: "board-clear", code: "01", name: "\u9AD8\u900F\u900F\u660E", swatch: "#F7FBFF", color: 16777215, opacity: 0.16, roughness: 0.03, edge: 15134196, frost: 0 },
+  { id: "board-frost", code: "02", name: "\u78E8\u7802\u534A\u900F", swatch: "#E8EEF2", color: 16054266, opacity: 0.42, roughness: 0.46, edge: 14016230, frost: 1 },
+  { id: "board-milk", code: "03", name: "\u5976\u767D\u900F\u8FB9", swatch: "#F4EFE4", color: 16249318, opacity: 0.38, roughness: 0.22, edge: 16775406, frost: 0.35 },
+  { id: "board-pink", code: "04", name: "\u6DE1\u7C89\u900F\u8FB9", swatch: "#F6D5DE", color: 16308192, opacity: 0.3, roughness: 0.08, edge: 16771311, frost: 0.1 },
+  { id: "board-blue", code: "05", name: "\u6DE1\u84DD\u900F\u8FB9", swatch: "#D5E6F6", color: 14149880, opacity: 0.3, roughness: 0.08, edge: 15398143, frost: 0.1 }
 ];
 var DEFAULT_BOARD_COLOR_ID = "board-clear";
 function getBoardColor(id) {
   return BOARD_COLORS.find((c) => c.id === id) ?? BOARD_COLORS[0];
-}
-function board(id, code, name, swatch, color, attenuation, attenuationDistance, transmission, iridescence, edge, shadow) {
-  return { id, code, name, swatch, color, attenuation, attenuationDistance, transmission, iridescence, edge, shadow };
 }
 
 // ../packages/core/src/catalog.ts
 var BASE_CHARM_PRICE = 29.9;
 var CLASP_GROUPS = [
   {
-    id: "carabiner",
-    label: "\u767B\u5C71\u6263",
+    id: "keyring",
+    label: "\u94A5\u5319\u5708",
     kind: "clasp",
-    items: [
-      item("clasp-carabiner-blue", "clasp", "carabiner", "\u767B\u5C71\u6263", "01", "\u94B4\u84DD", 3, "#2F6BFF", { metal: "blue" }),
-      item("clasp-carabiner-black", "clasp", "carabiner", "\u767B\u5C71\u6263", "02", "\u9177\u9ED1", 3, "#2A2D33", { metal: "black" }),
-      item("clasp-carabiner-pink", "clasp", "carabiner", "\u767B\u5C71\u6263", "03", "\u6A31\u82B1\u7C89", 3, "#FF8FB8", { metal: "pink" }),
-      item("clasp-carabiner-green", "clasp", "carabiner", "\u767B\u5C71\u6263", "04", "\u8367\u5149\u7EFF", 3, "#3DDC84", { metal: "green" }),
-      item("clasp-carabiner-coral", "clasp", "carabiner", "\u767B\u5C71\u6263", "05", "\u73CA\u745A\u7EA2", 3, "#FF6B5A", { metal: "coral" })
-    ]
+    items: [item("clasp-keyring-silver", "clasp", "keyring", "\u94A5\u5319\u5708", "01", "\u94F6\u8272\u94A5\u5319\u5708", 2, "#D5DCE4", { metal: "silver" })]
   },
   {
     id: "lobster",
     label: "\u9F99\u867E\u6263",
     kind: "clasp",
-    items: [
-      item("clasp-lobster-gold", "clasp", "lobster", "\u9F99\u867E\u6263", "01", "\u7535\u9540\u91D1\u8272", 4, "#E0B34A", { metal: "gold" }),
-      item("clasp-lobster-silver", "clasp", "lobster", "\u9F99\u867E\u6263", "02", "\u7535\u9540\u94F6\u8272", 4, "#D5DCE4", { metal: "silver" })
-    ]
+    items: [item("clasp-lobster-silver", "clasp", "lobster", "\u9F99\u867E\u6263", "01", "\u94F6\u8272\u9F99\u867E\u6263", 4, "#D5DCE4", { metal: "silver" })]
   },
   {
-    id: "keyring",
-    label: "\u94A5\u5319\u5708",
+    id: "carabiner",
+    label: "\u767B\u5C71\u6263",
     kind: "clasp",
     items: [
-      item("clasp-keyring-silver", "clasp", "keyring", "\u94A5\u5319\u5708", "01", "\u94F6\u8272\u5708", 2, "#D5DCE4", { metal: "silver" }),
-      item("clasp-keyring-gold", "clasp", "keyring", "\u94A5\u5319\u5708", "02", "\u91D1\u8272\u5708", 2, "#E0B34A", { metal: "gold" }),
-      item("clasp-keyring-black", "clasp", "keyring", "\u94A5\u5319\u5708", "03", "\u9ED1\u8272\u5708", 2, "#2C3036", { metal: "black" })
+      item("clasp-carabiner-blue", "clasp", "carabiner", "\u767B\u5C71\u6263", "01", "\u94B4\u84DD", 3, "#2F6BFF", { metal: "blue" }),
+      item("clasp-carabiner-pink", "clasp", "carabiner", "\u767B\u5C71\u6263", "02", "\u6A31\u7C89", 3, "#FF8FB8", { metal: "pink" }),
+      item("clasp-carabiner-mint", "clasp", "carabiner", "\u767B\u5C71\u6263", "03", "\u8584\u8377\u7EFF", 3, "#7ED9B8", { metal: "mint" }),
+      item("clasp-carabiner-yellow", "clasp", "carabiner", "\u767B\u5C71\u6263", "04", "\u660E\u9EC4", 3, "#F2C94C", { metal: "yellow" }),
+      item("clasp-carabiner-black", "clasp", "carabiner", "\u767B\u5C71\u6263", "05", "\u54D1\u5149\u9ED1", 3, "#2A2D33", { metal: "black" })
     ]
   }
 ];
 var LANYARD_GROUPS = [
   {
-    id: "braid",
-    label: "\u7F16\u7EC7\u7EF3",
+    id: "none",
+    label: "\u76F4\u6302",
     kind: "lanyard",
-    items: [
-      item("lanyard-braid-blue-white", "lanyard", "braid", "\u7F16\u7EC7\u7EF3", "01", "\u84DD\u767D\u7F20\u7ED5\u7ED3+\u5E03\u6807", 6, "#2F6BFF", {
-        lanyardStyle: "braid",
-        braidPalette: ["#1F5BFF", "#F4F7FF"],
-        wrapColor: "#F7F4EE",
-        tagColor: "#F4F1EA"
-      }),
-      item("lanyard-braid-green-yellow", "lanyard", "braid", "\u7F16\u7EC7\u7EF3", "02", "\u7EFF\u9EC4\u7F20\u7ED5\u7ED3+\u5E03\u6807", 6, "#2FBF71", {
-        lanyardStyle: "braid",
-        braidPalette: ["#1FAF68", "#F2D24A"],
-        wrapColor: "#F2D24A",
-        tagColor: "#F7F4EE"
-      }),
-      item("lanyard-braid-black-gray", "lanyard", "braid", "\u7F16\u7EC7\u7EF3", "03", "\u9ED1\u7070\u7F20\u7ED5\u7ED3+\u5E03\u6807", 6, "#3A3D44", {
-        lanyardStyle: "braid",
-        braidPalette: ["#2A2D33", "#C5C8CE"],
-        wrapColor: "#D8D4CC",
-        tagColor: "#F4F1EA"
-      }),
-      item("lanyard-braid-pink-white", "lanyard", "braid", "\u7F16\u7EC7\u7EF3", "04", "\u7C89\u767D\u7F20\u7ED5\u7ED3+\u5E03\u6807", 6, "#FF8FB8", {
-        lanyardStyle: "braid",
-        braidPalette: ["#FF7EB3", "#FFF6FA"],
-        wrapColor: "#FFF4F8",
-        tagColor: "#F7F4EE"
-      })
-    ]
+    items: [item("lanyard-none", "lanyard", "none", "\u76F4\u6302", "00", "\u65E0\uFF08\u76F4\u6302\u5C0F\u73AF\uFF09", 0, "#E8E4DC", { lanyardStyle: "none" })]
   },
   {
     id: "chain",
@@ -29620,33 +30212,57 @@ var LANYARD_GROUPS = [
         lanyardStyle: "chain",
         chainLength: "long",
         metal: "gold"
+      }),
+      item("lanyard-ball-silver", "lanyard", "ball", "\u91D1\u5C5E\u94FE", "03", "\u94F6\u8272\u6CE2\u73E0\u94FE", 4, "#D5DCE4", {
+        lanyardStyle: "ball",
+        metal: "silver"
       })
     ]
   },
   {
-    id: "none",
-    label: "\u65E0",
+    id: "braid",
+    label: "\u7F16\u7EC7\u7EF3",
     kind: "lanyard",
-    items: [item("lanyard-none", "lanyard", "none", "\u65E0", "00", "\u4E0D\u914D\u6302\u7EF3", 0, "#E8E4DC", { lanyardStyle: "none" })]
+    items: [
+      item("lanyard-braid-blue-white", "lanyard", "braid", "\u7F16\u7EC7\u7EF3", "01", "\u84DD\u767D\u7F16\u7EC7\u6302\u7EF3", 6, "#2F6BFF", {
+        lanyardStyle: "braid",
+        braidPalette: ["#1F5BFF", "#F4F7FF"],
+        tagColor: "#F4F1EA"
+      }),
+      item("lanyard-braid-green-yellow", "lanyard", "braid", "\u7F16\u7EC7\u7EF3", "02", "\u7EFF\u9EC4\u7F16\u7EC7\u6302\u7EF3", 6, "#2FBF71", {
+        lanyardStyle: "braid",
+        braidPalette: ["#1FAF68", "#F2D24A"],
+        tagColor: "#F7F4EE"
+      }),
+      item("lanyard-braid-black-gray", "lanyard", "braid", "\u7F16\u7EC7\u7EF3", "03", "\u9ED1\u7070\u7F16\u7EC7\u6302\u7EF3", 6, "#3A3D44", {
+        lanyardStyle: "braid",
+        braidPalette: ["#2A2D33", "#C5C8CE"],
+        tagColor: "#F4F1EA"
+      }),
+      item("lanyard-braid-pink-white", "lanyard", "braid", "\u7F16\u7EC7\u7EF3", "04", "\u7C89\u767D\u7F16\u7EC7\u6302\u7EF3", 6, "#FF8FB8", {
+        lanyardStyle: "braid",
+        braidPalette: ["#FF7EB3", "#FFF6FA"],
+        tagColor: "#FFF4F8"
+      })
+    ]
   }
 ];
 var CHARM_GROUPS = [
   {
     id: "mini",
-    label: "\u8FF7\u4F60\u4EF6",
+    label: "\u5C0F\u6302\u4EF6",
     kind: "charm",
     items: [
-      item("charm-clear", "charm", "mini", "\u8FF7\u4F60\u4EF6", "00", "\u6E05\u7A7A", 0, "#F4F1EA", { miniKind: "clear" }),
-      item("charm-flower", "charm", "mini", "\u8FF7\u4F60\u4EF6", "01", "\u900F\u660E\u9542\u7A7A\u82B1+\u94C3\u94DB", 8, "#B9F0C8", { miniKind: "flower", sizeCm: 3 }),
-      item("charm-sushi", "charm", "mini", "\u8FF7\u4F60\u4EF6", "02", "\u4E09\u6587\u9C7C\u5BFF\u53F8", 9, "#FF8A3D", { miniKind: "sushi", sizeCm: 4 }),
-      item("charm-bottle", "charm", "mini", "\u8FF7\u4F60\u4EF6", "03", "\u900F\u660E\u5C0F\u9152\u74F6", 8, "#B9E7FF", { miniKind: "bottle", sizeCm: 3.5 }),
-      item("charm-coffee", "charm", "mini", "\u8FF7\u4F60\u4EF6", "04", "\u8FF7\u4F60\u5496\u5561\u676F", 8, "#C9844A", { miniKind: "coffee", sizeCm: 3 }),
-      item("charm-racket", "charm", "mini", "\u8FF7\u4F60\u4EF6", "05", "\u8FF7\u4F60\u7F51\u7403\u62CD", 9, "#D5DCE4", { miniKind: "racket", sizeCm: 6 })
+      item("charm-clear", "charm", "mini", "\u5C0F\u6302\u4EF6", "00", "\u6E05\u7A7A", 0, "#F4F1EA", { miniKind: "clear" }),
+      item("charm-bottle", "charm", "mini", "\u5C0F\u6302\u4EF6", "01", "\u900F\u660E\u5C0F\u9152\u74F6", 8, "#B9E7FF", { miniKind: "bottle", sizeCm: 2.4 }),
+      item("charm-coffee", "charm", "mini", "\u5C0F\u6302\u4EF6", "02", "\u8FF7\u4F60\u5496\u5561\u676F", 8, "#C9844A", { miniKind: "coffee", sizeCm: 2.2 }),
+      item("charm-flower", "charm", "mini", "\u5C0F\u6302\u4EF6", "03", "\u900F\u660E\u5C0F\u82B1+\u94C3\u94DB", 8, "#B9F0C8", { miniKind: "flower", sizeCm: 2.3 }),
+      item("charm-sushi", "charm", "mini", "\u5C0F\u6302\u4EF6", "04", "\u4E09\u6587\u9C7C\u5BFF\u53F8", 9, "#FF8A3D", { miniKind: "sushi", sizeCm: 2.4 })
     ]
   }
 ];
 var DEFAULT_SELECTION = {
-  claspId: "clasp-keyring-silver",
+  claspId: "clasp-carabiner-blue",
   lanyardId: "lanyard-none",
   charmIds: [],
   boardColorId: DEFAULT_BOARD_COLOR_ID
@@ -29666,17 +30282,10 @@ function computePrice(selection, quantity = 1) {
   const clasp = getItem(selection.claspId);
   const lanyard = getItem(selection.lanyardId);
   const charms = selection.charmIds.map(getItem);
-  const board2 = getBoardColor(selection.boardColorId || DEFAULT_BOARD_COLOR_ID);
+  const board = getBoardColor(selection.boardColorId || DEFAULT_BOARD_COLOR_ID);
   const charmSum = charms.reduce((sum, c) => sum + c.price, 0);
   const unit = roundMoney(BASE_CHARM_PRICE + clasp.price + lanyard.price + charmSum);
   const qty = Math.max(1, Math.floor(quantity));
-  const lines = [
-    { label: "\u900F\u660E PVC \u4E3B\u6302\u4EF6\uFF08\u7EA6 5 cm \u6807\u51C6\u89C4\u683C\uFF09", amount: BASE_CHARM_PRICE },
-    { label: `\u5E95\u677F\u989C\u8272\uFF1A${board2.code} ${board2.name}`, amount: 0 },
-    { label: `${clasp.groupLabel} \xB7 ${clasp.code} ${clasp.name}`, amount: clasp.price },
-    { label: `${lanyard.groupLabel} \xB7 ${lanyard.code} ${lanyard.name}`, amount: lanyard.price },
-    ...charms.map((c) => ({ label: `\u8FF7\u4F60\u6302\u4EF6 \xB7 ${c.code} ${c.name}`, amount: c.price }))
-  ];
   return {
     base: BASE_CHARM_PRICE,
     clasp: clasp.price,
@@ -29685,7 +30294,13 @@ function computePrice(selection, quantity = 1) {
     quantity: qty,
     unit,
     total: roundMoney(unit * qty),
-    lines
+    lines: [
+      { label: "\u900F\u660E PVC \u4E3B\u6302\u4EF6", amount: BASE_CHARM_PRICE },
+      { label: `\u5E95\u677F\uFF1A${board.code} ${board.name}`, amount: 0 },
+      { label: `${clasp.groupLabel} \xB7 ${clasp.name}`, amount: clasp.price },
+      { label: `${lanyard.groupLabel} \xB7 ${lanyard.name}`, amount: lanyard.price },
+      ...charms.map((c) => ({ label: `\u5C0F\u6302\u4EF6 \xB7 ${c.name}`, amount: c.price }))
+    ]
   };
 }
 function formatYuan(value) {
@@ -29722,7 +30337,8 @@ function configureRenderer(THREE, renderer) {
   if ("useLegacyLights" in r) r.useLegacyLights = false;
   renderer.toneMapping = modern.ACESFilmicToneMapping ?? THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = false;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 }
 function makeCanvas(width, height) {
   if (typeof document !== "undefined") {
@@ -29746,52 +30362,85 @@ var DEMO_ARTWORKS = [
   { id: "cat", label: "\u793A\u4F8B\u5C0F\u732B" },
   { id: "bear", label: "\u793A\u4F8B\u5C0F\u718A" }
 ];
-function createDemoArtwork(id, size = 512) {
+function createDemoArtwork(id, size = 768) {
   const data = new Uint8ClampedArray(size * size * 4);
   const img = { width: size, height: size, data };
   if (id === "dog") drawDog(img);
   else if (id === "cat") drawCat(img);
   else drawBear(img);
+  inkOutline(img);
   return img;
 }
 function drawDog(img) {
   const s = img.width;
-  fillEllipse(img, s * 0.5, s * 0.34, s * 0.22, s * 0.2, [232, 64, 64, 255]);
-  fillEllipse(img, s * 0.28, s * 0.3, s * 0.1, s * 0.14, [232, 64, 64, 255]);
-  fillEllipse(img, s * 0.72, s * 0.3, s * 0.1, s * 0.14, [232, 64, 64, 255]);
-  fillEllipse(img, s * 0.5, s * 0.68, s * 0.24, s * 0.26, [255, 214, 64, 255]);
-  fillRect(img, s * 0.34, s * 0.5, s * 0.32, s * 0.1, [70, 110, 230, 255]);
-  fillCircle(img, s * 0.42, s * 0.32, s * 0.028, [30, 30, 30, 255]);
-  fillCircle(img, s * 0.58, s * 0.32, s * 0.028, [30, 30, 30, 255]);
-  fillEllipse(img, s * 0.5, s * 0.4, s * 0.045, s * 0.03, [40, 160, 90, 255]);
-  strokeSmile(img, s * 0.5, s * 0.44, s * 0.07);
-  drawStar(img, s * 0.5, s * 0.7, s * 0.035, [40, 40, 40, 255]);
-  scribble(img, s * 0.42, s * 0.62, "\u6C6A");
+  fillEllipse(img, s * 0.5, s * 0.62, s * 0.23, s * 0.22, [255, 214, 92, 255]);
+  fillEllipse(img, s * 0.5, s * 0.4, s * 0.24, s * 0.22, [255, 196, 120, 255]);
+  fillEllipse(img, s * 0.28, s * 0.34, s * 0.09, s * 0.14, [232, 120, 72, 255]);
+  fillEllipse(img, s * 0.72, s * 0.34, s * 0.09, s * 0.14, [232, 120, 72, 255]);
+  fillEllipse(img, s * 0.5, s * 0.46, s * 0.1, s * 0.08, [255, 232, 206, 255]);
+  fillCircle(img, s * 0.42, s * 0.38, s * 0.028, [42, 32, 28, 255]);
+  fillCircle(img, s * 0.58, s * 0.38, s * 0.028, [42, 32, 28, 255]);
+  fillCircle(img, s * 0.428, s * 0.372, s * 0.01, [255, 255, 255, 255]);
+  fillCircle(img, s * 0.588, s * 0.372, s * 0.01, [255, 255, 255, 255]);
+  fillEllipse(img, s * 0.5, s * 0.45, s * 0.035, s * 0.026, [60, 42, 38, 255]);
+  strokeSmile(img, s * 0.5, s * 0.49, s * 0.055);
+  fillEllipse(img, s * 0.38, s * 0.44, s * 0.035, s * 0.02, [255, 150, 140, 180]);
+  fillEllipse(img, s * 0.62, s * 0.44, s * 0.035, s * 0.02, [255, 150, 140, 180]);
+  fillRect(img, s * 0.36, s * 0.56, s * 0.28, s * 0.08, [86, 132, 214, 255]);
+  fillCircle(img, s * 0.5, s * 0.7, s * 0.03, [232, 86, 78, 255]);
 }
 function drawCat(img) {
   const s = img.width;
-  fillTriangle(img, s * 0.3, s * 0.28, s * 0.38, s * 0.08, s * 0.46, s * 0.28, [255, 168, 72, 255]);
-  fillTriangle(img, s * 0.54, s * 0.28, s * 0.62, s * 0.08, s * 0.7, s * 0.28, [255, 168, 72, 255]);
-  fillEllipse(img, s * 0.5, s * 0.36, s * 0.24, s * 0.2, [255, 186, 92, 255]);
-  fillEllipse(img, s * 0.5, s * 0.7, s * 0.22, s * 0.24, [120, 210, 170, 255]);
-  fillCircle(img, s * 0.42, s * 0.34, s * 0.03, [40, 40, 40, 255]);
-  fillCircle(img, s * 0.58, s * 0.34, s * 0.03, [40, 40, 40, 255]);
-  fillTriangle(img, s * 0.5, s * 0.4, s * 0.47, s * 0.44, s * 0.53, s * 0.44, [230, 90, 110, 255]);
-  strokeSmile(img, s * 0.5, s * 0.46, s * 0.06);
-  scribble(img, s * 0.43, s * 0.66, "\u55B5");
+  fillTriangle(img, s * 0.3, s * 0.3, s * 0.36, s * 0.1, s * 0.46, s * 0.28, [255, 176, 92, 255]);
+  fillTriangle(img, s * 0.54, s * 0.28, s * 0.64, s * 0.1, s * 0.7, s * 0.3, [255, 176, 92, 255]);
+  fillTriangle(img, s * 0.34, s * 0.28, s * 0.37, s * 0.16, s * 0.43, s * 0.27, [255, 214, 186, 255]);
+  fillTriangle(img, s * 0.57, s * 0.27, s * 0.63, s * 0.16, s * 0.66, s * 0.28, [255, 214, 186, 255]);
+  fillEllipse(img, s * 0.5, s * 0.4, s * 0.23, s * 0.2, [255, 196, 120, 255]);
+  fillEllipse(img, s * 0.5, s * 0.66, s * 0.2, s * 0.2, [120, 196, 168, 255]);
+  fillCircle(img, s * 0.42, s * 0.38, s * 0.03, [40, 36, 32, 255]);
+  fillCircle(img, s * 0.58, s * 0.38, s * 0.03, [40, 36, 32, 255]);
+  fillCircle(img, s * 0.428, s * 0.372, s * 0.01, [255, 255, 255, 255]);
+  fillCircle(img, s * 0.588, s * 0.372, s * 0.01, [255, 255, 255, 255]);
+  fillTriangle(img, s * 0.5, s * 0.43, s * 0.47, s * 0.47, s * 0.53, s * 0.47, [230, 110, 120, 255]);
+  strokeSmile(img, s * 0.5, s * 0.5, s * 0.05);
+  whisker(img, s * 0.36, s * 0.46, -1);
+  whisker(img, s * 0.64, s * 0.46, 1);
 }
 function drawBear(img) {
   const s = img.width;
-  fillCircle(img, s * 0.32, s * 0.22, s * 0.1, [196, 132, 74, 255]);
-  fillCircle(img, s * 0.68, s * 0.22, s * 0.1, [196, 132, 74, 255]);
-  fillEllipse(img, s * 0.5, s * 0.36, s * 0.24, s * 0.22, [214, 150, 88, 255]);
-  fillEllipse(img, s * 0.5, s * 0.7, s * 0.23, s * 0.24, [90, 150, 230, 255]);
-  fillEllipse(img, s * 0.5, s * 0.42, s * 0.1, s * 0.08, [240, 210, 170, 255]);
-  fillCircle(img, s * 0.42, s * 0.33, s * 0.028, [40, 30, 24, 255]);
-  fillCircle(img, s * 0.58, s * 0.33, s * 0.028, [40, 30, 24, 255]);
-  fillCircle(img, s * 0.5, s * 0.41, s * 0.025, [70, 40, 30, 255]);
-  strokeSmile(img, s * 0.5, s * 0.46, s * 0.055);
-  scribble(img, s * 0.43, s * 0.66, "\u718A");
+  fillCircle(img, s * 0.32, s * 0.24, s * 0.09, [196, 132, 74, 255]);
+  fillCircle(img, s * 0.68, s * 0.24, s * 0.09, [196, 132, 74, 255]);
+  fillCircle(img, s * 0.32, s * 0.24, s * 0.05, [232, 186, 140, 255]);
+  fillCircle(img, s * 0.68, s * 0.24, s * 0.05, [232, 186, 140, 255]);
+  fillEllipse(img, s * 0.5, s * 0.4, s * 0.23, s * 0.21, [214, 150, 88, 255]);
+  fillEllipse(img, s * 0.5, s * 0.66, s * 0.21, s * 0.2, [96, 148, 214, 255]);
+  fillEllipse(img, s * 0.5, s * 0.46, s * 0.1, s * 0.08, [240, 214, 176, 255]);
+  fillCircle(img, s * 0.42, s * 0.37, s * 0.026, [48, 34, 26, 255]);
+  fillCircle(img, s * 0.58, s * 0.37, s * 0.026, [48, 34, 26, 255]);
+  fillCircle(img, s * 0.5, s * 0.45, s * 0.022, [70, 42, 32, 255]);
+  strokeSmile(img, s * 0.5, s * 0.5, s * 0.05);
+}
+function inkOutline(img) {
+  const { width, height, data } = img;
+  const copy = new Uint8ClampedArray(data);
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = (y * width + x) * 4;
+      if (copy[i + 3] > 20) continue;
+      let near = false;
+      for (let dy = -2; dy <= 2 && !near; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (copy[((y + dy) * width + (x + dx)) * 4 + 3] > 80) near = true;
+        }
+      }
+      if (near) {
+        data[i] = 62;
+        data[i + 1] = 48;
+        data[i + 2] = 40;
+        data[i + 3] = 220;
+      }
+    }
+  }
 }
 function setPx(img, x, y, rgba) {
   const ix = Math.round(x);
@@ -29849,23 +30498,12 @@ function sign2(px2, py2, x1, y1, x2, y2) {
   return (px2 - x2) * (y1 - y2) - (x1 - x2) * (py2 - y2);
 }
 function strokeSmile(img, cx, cy, r) {
-  for (let a = 0.15; a < Math.PI - 0.15; a += 0.04) {
-    const x = cx + Math.cos(a) * r;
-    const y = cy + Math.sin(a) * r * 0.7;
-    fillCircle(img, x, y, 2.2, [40, 40, 40, 255]);
+  for (let a = 0.2; a < Math.PI - 0.2; a += 0.05) {
+    fillCircle(img, cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.7, 2.1, [62, 42, 36, 255]);
   }
 }
-function drawStar(img, cx, cy, r, rgba) {
-  for (let i = 0; i < 5; i++) {
-    const a = -Math.PI / 2 + i * 2 * Math.PI / 5;
-    fillCircle(img, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.4, rgba);
-  }
-  fillCircle(img, cx, cy, 2.2, rgba);
-}
-function scribble(img, x, y, _label) {
-  for (let i = 0; i < 18; i++) {
-    fillCircle(img, x + i % 6 * 5, y + Math.floor(i / 6) * 6, 1.6, [50, 50, 50, 220]);
-  }
+function whisker(img, x, y, dir) {
+  for (let i = 0; i < 10; i++) fillCircle(img, x + dir * i * 3.2, y + (i - 4) * 0.4, 1.1, [80, 60, 50, 200]);
 }
 
 // ../packages/core/src/geometry/contour.ts
@@ -29874,7 +30512,9 @@ function prepareSubject(image) {
   const raw = rasterizeMask(image, ALPHA_CUTOFF);
   const cleaned = keepLargestComponents(raw.mask, raw.width, raw.height);
   const bounds = maskBounds(cleaned, raw.width, raw.height);
-  const pad = 2;
+  const subjectW = Math.max(1, bounds.maxX - bounds.minX + 1);
+  const subjectH = Math.max(1, bounds.maxY - bounds.minY + 1);
+  const pad = Math.max(4, Math.round(Math.max(subjectW, subjectH) * 0.06));
   const minX = Math.max(0, Math.floor(bounds.minX) - pad);
   const minY = Math.max(0, Math.floor(bounds.minY) - pad);
   const maxX = Math.min(raw.width - 1, Math.ceil(bounds.maxX) + pad);
@@ -29986,7 +30626,7 @@ function keepLargestComponents(mask, width, height) {
   const keep = new Uint8Array(next);
   if (next > 1) keep[largest] = 1;
   const main = boxes[largest] ?? boxes[0];
-  const minArea = Math.max(8, areas[largest] * 0.03);
+  const minArea = Math.max(8, areas[largest] * 0.12);
   for (let i = 1; i < next; i++) {
     if (i === largest) continue;
     if (areas[i] < minArea) continue;
@@ -30227,15 +30867,15 @@ function chaikin(points, iterations) {
 
 // ../packages/core/src/geometry/pvcCharm.ts
 var TARGET_MAX_CM = 5;
-var MARGIN_CM = 0.4;
-var THICKNESS = 0.35;
-var BEVEL = 0.045;
+var MARGIN_CM = 0.38;
+var PVC_THICKNESS = 0.3;
+var BEVEL = 0.018;
 function preparePvcContours(artwork) {
   const subject = prepareSubject(artwork);
   const artMaxPx = Math.max(1, subject.width, subject.height);
-  const marginPx = Math.max(12, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
-  const tabRadiusPx = Math.max(16, Math.round(marginPx * 1.45));
-  const pad = Math.ceil(marginPx + tabRadiusPx * 2 + 24);
+  const marginPx = Math.max(10, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
+  const tabRadiusPx = Math.max(12, Math.round(marginPx * 1.15));
+  const pad = Math.ceil(marginPx + tabRadiusPx * 2 + 20);
   const padded = padArtwork(subject.image, pad);
   const mask = new Uint8Array(padded.width * padded.height);
   for (let i = 0, p = 0; i < mask.length; i++, p += 4) mask[i] = padded.data[p + 3] >= 128 ? 1 : 0;
@@ -30243,8 +30883,8 @@ function preparePvcContours(artwork) {
   const dilated = dilate(mask, padded.width, padded.height, marginPx);
   const artTop = topAnchor(artContour);
   const tabCx = artTop.x;
-  const tabCy = Math.max(tabRadiusPx + 6, artTop.y - tabRadiusPx * 0.72);
-  paintNeck(dilated, padded.width, padded.height, tabCx, tabCy, artTop.x, artTop.y + marginPx * 0.4, tabRadiusPx * 0.58);
+  const tabCy = Math.max(tabRadiusPx + 4, artTop.y - tabRadiusPx * 0.62);
+  paintNeck(dilated, padded.width, padded.height, tabCx, tabCy, artTop.x, artTop.y + marginPx * 0.28, tabRadiusPx * 0.46);
   paintDisk(dilated, padded.width, padded.height, tabCx, tabCy, tabRadiusPx, 1);
   const outer = traceMaskContour(dilated, padded.width, padded.height);
   const pvcContour = outer.length > 8 ? outer : artContour;
@@ -30263,13 +30903,12 @@ function buildPvcCharm(THREE, artwork) {
   const padded = prep.artwork;
   const artContour = prep.artContour;
   const pvcContour = prep.pvcContour;
-  const artMaxPx = Math.max(1, prep.subjectBounds.maxX - prep.subjectBounds.minX, prep.subjectBounds.maxY - prep.subjectBounds.minY);
   const marginPx = prep.marginPx;
-  const tabRadiusPx = Math.max(16, Math.round(marginPx * 1.45));
-  const holeRadiusPx = Math.max(6, Math.round(tabRadiusPx * 0.38));
+  const tabRadiusPx = Math.max(12, Math.round(marginPx * 1.15));
+  const holeRadiusPx = Math.max(5, Math.round(tabRadiusPx * 0.36));
   const artTop = topAnchor(artContour);
   const tabCx = artTop.x;
-  const tabCy = Math.max(tabRadiusPx + 6, artTop.y - tabRadiusPx * 0.72);
+  const tabCy = Math.max(tabRadiusPx + 4, artTop.y - tabRadiusPx * 0.62);
   const b = prep.pvcBounds;
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
@@ -30282,38 +30921,41 @@ function buildPvcCharm(THREE, artwork) {
   hole.absarc(holeX, holeY, holeR, 0, Math.PI * 2, true);
   shape.holes.push(hole);
   const extrude = new THREE.ExtrudeGeometry(shape, {
-    depth: THICKNESS,
+    depth: PVC_THICKNESS,
     bevelEnabled: true,
     bevelThickness: BEVEL,
-    bevelSize: BEVEL * 0.85,
+    bevelSize: 0.014,
     bevelOffset: 0,
-    bevelSegments: 4,
-    curveSegments: 24,
+    bevelSegments: 3,
+    curveSegments: 28,
     steps: 1
   });
-  extrude.translate(0, 0, -THICKNESS / 2);
+  extrude.translate(0, 0, -PVC_THICKNESS / 2);
   extrude.computeVertexNormals();
-  const pvcMat = createPvcMaterial(THREE);
-  const pvcMesh = new THREE.Mesh(extrude, pvcMat);
-  pvcMesh.castShadow = false;
+  const faceMat = createFaceMaterial(THREE);
+  const sideMat = createSideMaterial(THREE);
+  const pvcMesh = new THREE.Mesh(extrude, [faceMat, sideMat]);
+  pvcMesh.castShadow = true;
+  pvcMesh.receiveShadow = true;
   pvcMesh.renderOrder = 2;
+  pvcMesh.name = "pvc-body";
   const edgeCurve = new THREE.CatmullRomCurve3(
-    pvcContour.map((p) => new THREE.Vector3((p.x - cx) * scale, -(p.y - cy) * scale, THICKNESS / 2 + BEVEL * 0.4)),
+    pvcContour.map((p) => new THREE.Vector3((p.x - cx) * scale, -(p.y - cy) * scale, PVC_THICKNESS / 2 + BEVEL * 0.2)),
     true
   );
   const edgeMesh = new THREE.Mesh(
-    new THREE.TubeGeometry(edgeCurve, Math.max(48, pvcContour.length), 0.035, 6, true),
-    new THREE.MeshBasicMaterial({ color: 16777215, transparent: true, opacity: 0.55 })
+    new THREE.TubeGeometry(edgeCurve, Math.max(64, pvcContour.length), 0.012, 6, true),
+    new THREE.MeshBasicMaterial({ color: 9411238, transparent: true, opacity: 0.42 })
   );
   edgeMesh.name = "pvc-edge";
-  edgeMesh.renderOrder = 4;
+  edgeMesh.renderOrder = 5;
   const artTex = imageToTexture(THREE, padded);
   const artShape = contourToShape(THREE, artContour, cx, cy, scale, true);
-  const artGeo = new THREE.ShapeGeometry(artShape, 24);
+  const artGeo = new THREE.ShapeGeometry(artShape, 28);
   assignArtworkUVs(THREE, artGeo, padded, cx, cy, scale);
   const whiteMat = new THREE.MeshStandardMaterial({
     color: 16777215,
-    roughness: 0.62,
+    roughness: 0.55,
     metalness: 0,
     side: THREE.FrontSide
   });
@@ -30322,47 +30964,46 @@ function buildPvcCharm(THREE, artwork) {
     transparent: true,
     side: THREE.FrontSide,
     alphaTest: 0.08,
-    depthWrite: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1
+    depthWrite: true
   });
-  const frontZ = THICKNESS / 2 + BEVEL + 2e-3;
-  const backZ = -(THICKNESS / 2 + BEVEL + 2e-3);
   const whiteMesh = new THREE.Mesh(artGeo.clone(), whiteMat);
-  whiteMesh.position.set(0, 0, frontZ - 3e-3);
-  whiteMesh.renderOrder = 1;
+  whiteMesh.position.set(0, 0, 0);
+  whiteMesh.renderOrder = 3;
+  whiteMesh.name = "print-white";
   const printFront = new THREE.Mesh(artGeo, printMat);
-  printFront.position.set(0, 0, frontZ);
-  printFront.renderOrder = 2;
+  printFront.position.set(0, 0, 5e-3);
+  printFront.renderOrder = 4;
+  printFront.name = "print-front";
   const printBackMat = printMat.clone();
   printBackMat.side = THREE.FrontSide;
   const printBack = new THREE.Mesh(artGeo.clone(), printBackMat);
-  printBack.position.set(0, 0, backZ);
+  printBack.position.set(0, 0, -5e-3);
   printBack.rotation.y = Math.PI;
-  printBack.renderOrder = 3;
+  printBack.renderOrder = 4;
+  printBack.name = "print-back";
   const whiteBack = new THREE.Mesh(artGeo.clone(), whiteMat.clone());
-  whiteBack.position.set(0, 0, backZ + 3e-3);
+  whiteBack.position.set(0, 0, -1e-3);
   whiteBack.rotation.y = Math.PI;
-  whiteBack.renderOrder = 2;
-  pvcMesh.renderOrder = 1;
-  whiteMesh.renderOrder = 2;
-  printFront.renderOrder = 3;
-  pvcMat.depthWrite = false;
-  pvcMat.transmission = 0;
-  pvcMat.transparent = true;
-  pvcMat.opacity = 0.46;
+  whiteBack.renderOrder = 3;
+  faceMat.depthWrite = false;
+  faceMat.transmission = 0;
   const group = new THREE.Group();
+  group.name = "pvc-charm";
   group.add(pvcMesh, whiteMesh, whiteBack, printFront, printBack, edgeMesh);
   const hangLocal = new THREE.Vector3(holeX, holeY, 0);
-  const disposables = [extrude, artGeo, pvcMat, whiteMat, printMat, artTex];
+  const width = (b.maxX - b.minX) * scale;
+  const height = (b.maxY - b.minY) * scale;
+  const disposables = [extrude, artGeo, faceMat, sideMat, whiteMat, printMat, artTex];
   return {
     group,
     hangLocal,
-    width: (b.maxX - b.minX) * scale,
-    height: (b.maxY - b.minY) * scale,
+    width,
+    height,
+    halfWidth: width * 0.5,
     contour: pvcContour,
     artwork: padded,
+    faceMat,
+    sideMat,
     dispose: () => {
       for (const d of disposables) d.dispose();
       printBack.geometry.dispose();
@@ -30370,30 +31011,56 @@ function buildPvcCharm(THREE, artwork) {
       whiteBack.geometry.dispose();
       printBack.material.dispose();
       whiteBack.material.dispose();
+      edgeMesh.geometry.dispose();
+      edgeMesh.material.dispose();
     }
   };
 }
-function createPvcMaterial(THREE) {
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: 16251903,
+function createFaceMaterial(THREE) {
+  return new THREE.MeshPhysicalMaterial({
+    color: 16777215,
     metalness: 0,
-    roughness: 0.028,
+    roughness: 0.03,
     transmission: 0,
-    thickness: 0.35,
-    ior: 1.5,
+    thickness: PVC_THICKNESS,
+    ior: 1.49,
     clearcoat: 1,
-    clearcoatRoughness: 0.04,
-    reflectivity: 0.7,
-    envMapIntensity: 1.55,
+    clearcoatRoughness: 0.02,
+    reflectivity: 0.95,
+    envMapIntensity: 1.7,
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.16,
+    depthWrite: false,
     side: THREE.DoubleSide
   });
-  const extra = mat;
-  if (extra.attenuationColor) extra.attenuationColor.set(16055295);
-  if (typeof extra.attenuationDistance === "number") extra.attenuationDistance = 1.8;
-  if (typeof extra.specularIntensity === "number") extra.specularIntensity = 1;
-  return mat;
+}
+function createSideMaterial(THREE) {
+  return new THREE.MeshPhysicalMaterial({
+    color: 15134196,
+    metalness: 0.15,
+    roughness: 0.05,
+    transmission: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 2.3,
+    transparent: true,
+    opacity: 0.62,
+    side: THREE.DoubleSide
+  });
+}
+function applyBoardFinish(face, side, board) {
+  face.color.setHex(board.color);
+  face.opacity = board.opacity;
+  face.roughness = board.roughness;
+  face.transmission = 0;
+  face.transparent = true;
+  face.depthWrite = false;
+  face.clearcoat = board.frost > 0.5 ? 0.35 : 1;
+  face.needsUpdate = true;
+  side.color.setHex(board.edge);
+  side.opacity = Math.min(0.78, board.opacity + 0.28);
+  side.roughness = Math.max(0.05, board.roughness * 0.7);
+  side.needsUpdate = true;
 }
 function contourToShape(THREE, contour, cx, cy, scale, flipY) {
   const shape = new THREE.Shape();
@@ -30445,24 +31112,29 @@ function padArtwork(image, pad) {
 }
 
 // ../packages/core/src/accessories/meshes.ts
-function metalMaterial(THREE, color, roughness = 0.14) {
+var CHAIN_LINK_RADIUS = 0.16;
+var CHAIN_LINK_TUBE = 0.036;
+var CHAIN_LINK_INNER = 2 * (CHAIN_LINK_RADIUS - CHAIN_LINK_TUBE);
+var CHAIN_LINK_STEP = CHAIN_LINK_INNER * 0.72;
+var JUMP_RING_RADIUS = 0.28;
+function metalMaterial(THREE, color, roughness = 0.1) {
   return new THREE.MeshPhysicalMaterial({
     color,
     metalness: 1,
     roughness,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 1.85
+    clearcoat: 0.4,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.9
   });
 }
-function coatedMetal(THREE, color) {
+function coatedMetal(THREE, color, matte = false) {
   return new THREE.MeshPhysicalMaterial({
     color,
-    metalness: 0.42,
-    roughness: 0.22,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 1.35
+    metalness: matte ? 0.28 : 0.55,
+    roughness: matte ? 0.48 : 0.18,
+    clearcoat: matte ? 0.2 : 0.92,
+    clearcoatRoughness: matte ? 0.4 : 0.1,
+    envMapIntensity: 1.45
   });
 }
 function platedColor(metal) {
@@ -30470,236 +31142,266 @@ function platedColor(metal) {
   if (metal === "black") return 2895926;
   if (metal === "blue") return 3107839;
   if (metal === "pink") return 16748472;
+  if (metal === "mint") return 8313272;
+  if (metal === "yellow") return 15911244;
   if (metal === "green") return 4054148;
   if (metal === "coral") return 16739162;
   return 15265524;
 }
-var CARABINER_RADIUS = 1.15;
-var CARABINER_TUBE = 0.2;
-var CARABINER_SCALE_X = 0.78;
-var CARABINER_SCALE_Y = 1.72;
-var CARABINER_BOTTOM_Y = -CARABINER_RADIUS * CARABINER_SCALE_Y - CARABINER_TUBE * 0.15;
-var CARABINER_ATTACH_Y = CARABINER_BOTTOM_Y - 0.22;
-function claspAttachDrop(item2) {
-  if (item2.group === "carabiner") return -CARABINER_ATTACH_Y;
-  if (item2.group === "lobster") return 1.7;
-  if (item2.group === "keyring") return 1.5;
-  return 1.35;
+function connectorLength(item2) {
+  if (item2.lanyardStyle === "chain") return item2.chainLength === "long" ? 3.15 : 2.15;
+  if (item2.lanyardStyle === "ball") return 2.55;
+  return JUMP_RING_RADIUS * 2.05;
+}
+function miniSlotX(slot, charmHalfWidth, miniRadius2) {
+  const x = charmHalfWidth + miniRadius2 + 0.12;
+  return slot === 0 ? -x : x;
 }
 function buildClasp(THREE, item2) {
   const group = new THREE.Group();
   group.name = "clasp";
+  let topY = 1.2;
+  let bottomY = -1.2;
   if (item2.group === "carabiner") {
     const color = platedColor(item2.metal);
-    const radius = CARABINER_RADIUS;
-    const tube = CARABINER_TUBE;
-    const arc = Math.PI * 1.55;
-    const scaleX = CARABINER_SCALE_X;
-    const scaleY = CARABINER_SCALE_Y;
-    const rotZ = 0;
-    const body = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 14, 32, arc), coatedMetal(THREE, color));
+    const radius = 1.05;
+    const tube = 0.16;
+    const arc = Math.PI * 1.52;
+    const scaleX = 0.72;
+    const scaleY = 1.55;
+    const body = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 16, 36, arc), coatedMetal(THREE, color, item2.metal === "black"));
     body.scale.set(scaleX, scaleY, scaleX);
-    body.rotation.z = rotZ;
-    const startPt = transformArcPoint(radius, 0, scaleX, scaleY, rotZ);
-    const endPt = transformArcPoint(radius, arc, scaleX, scaleY, rotZ);
+    const startPt = transformArcPoint(radius, 0, scaleX, scaleY, 0);
+    const endPt = transformArcPoint(radius, arc, scaleX, scaleY, 0);
     const gateLen = Math.hypot(startPt.x - endPt.x, startPt.y - endPt.y);
-    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, gateLen, 12), metalMaterial(THREE, 15002352, 0.12));
+    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, gateLen, 12), metalMaterial(THREE, 15002352, 0.1));
     gate.position.set((startPt.x + endPt.x) / 2, (startPt.y + endPt.y) / 2, 0);
     gate.rotation.z = Math.atan2(-(startPt.x - endPt.x), startPt.y - endPt.y);
-    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.34, 12), metalMaterial(THREE, 14541802, 0.12));
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.28, 12), metalMaterial(THREE, 14541802, 0.1));
     hinge.position.set(endPt.x, endPt.y, 0);
     hinge.rotation.x = Math.PI / 2;
-    const notch = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), metalMaterial(THREE, 14015716, 0.12));
+    const notch = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), metalMaterial(THREE, 14015716, 0.1));
     notch.position.set(startPt.x, startPt.y, 0);
-    const jump = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 10, 22), metalMaterial(THREE, 15002610, 0.12));
-    jump.position.set(0, CARABINER_ATTACH_Y, 0);
-    jump.rotation.x = Math.PI / 2.2;
-    group.add(body, gate, hinge, notch, jump);
-    group.userData.attachY = jump.position.y;
+    const ringY = -radius * scaleY - 0.28;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.05, 12, 24), metalMaterial(THREE, 15002610, 0.1));
+    ring.position.set(0, ringY, 0);
+    ring.rotation.x = Math.PI / 2.15;
+    group.add(body, gate, hinge, notch, ring);
+    topY = radius * scaleY + tube;
+    bottomY = ringY;
   } else if (item2.group === "lobster") {
     const color = platedColor(item2.metal);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 2.1, 14), metalMaterial(THREE, color, 0.12));
-    body.position.y = 0.7;
-    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.1, 12, 24, Math.PI * 1.2), metalMaterial(THREE, color, 0.12));
-    hook.position.set(0.15, 1.85, 0);
-    hook.rotation.z = -0.4;
-    const swivel = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 14), metalMaterial(THREE, color, 0.11));
-    swivel.position.y = -0.35;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.11, 16, 40), metalMaterial(THREE, color, 0.13));
-    ring.position.y = -1.7;
-    group.add(body, hook, swivel, ring);
-    group.userData.attachY = -1.7;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.55, 16), metalMaterial(THREE, color, 0.1));
+    body.position.y = 0.55;
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.08, 12, 24, Math.PI * 1.25), metalMaterial(THREE, color, 0.1));
+    hook.position.set(0.08, 1.42, 0);
+    hook.rotation.z = -0.35;
+    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), metalMaterial(THREE, color, 0.12));
+    trigger.position.set(0.28, 1.28, 0);
+    trigger.rotation.z = -0.4;
+    const swivel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.28, 14), metalMaterial(THREE, color, 0.1));
+    swivel.position.y = -0.28;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 12, 24), metalMaterial(THREE, color, 0.1));
+    ring.position.y = -0.68;
+    ring.rotation.x = Math.PI / 2.1;
+    group.add(body, hook, trigger, swivel, ring);
+    topY = 1.72;
+    bottomY = -0.68;
   } else {
     const color = platedColor(item2.metal);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.12, 16, 42), metalMaterial(THREE, color, item2.metal === "black" ? 0.18 : 0.12));
-    group.add(ring);
-    group.userData.attachY = -1.5;
+    const outer = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.09, 16, 42), metalMaterial(THREE, color, 0.1));
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.09, 16, 42), metalMaterial(THREE, color, 0.1));
+    inner.rotation.x = 0.18;
+    inner.position.z = 0.04;
+    group.add(outer, inner);
+    topY = 1.24;
+    bottomY = -1.24;
   }
-  return group;
+  markShadows(group);
+  const bottomRingPos = new THREE.Vector3(0, bottomY, 0);
+  return {
+    group,
+    topAnchor: new THREE.Vector3(0, topY, 0),
+    bottomAnchor: bottomRingPos.clone(),
+    sideLeftAnchor: new THREE.Vector3(-0.4, bottomY, 0),
+    sideRightAnchor: new THREE.Vector3(0.4, bottomY, 0),
+    bottomRingPos
+  };
 }
-function buildJumpRing(THREE, radius = 0.42) {
-  return new THREE.Mesh(new THREE.TorusGeometry(radius, 0.07, 10, 24), metalMaterial(THREE, 15002610, 0.12));
+function buildJumpRing(THREE, radius = JUMP_RING_RADIUS) {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.045, 12, 28), metalMaterial(THREE, 15002610, 0.09));
+  ring.castShadow = true;
+  ring.rotation.y = Math.PI / 2;
+  return ring;
 }
-var CHAIN_LINK_RADIUS = 0.22;
-var CHAIN_LINK_TUBE = 0.048;
-var CHAIN_LINK_INNER = 2 * (CHAIN_LINK_RADIUS - CHAIN_LINK_TUBE);
-var CHAIN_LINK_STEP = CHAIN_LINK_INNER * 0.72;
-function buildChain(THREE, points, metal = "silver") {
+function buildVerticalChain(THREE, from, to, metal = "silver") {
   const group = new THREE.Group();
-  if (points.length < 2) return group;
-  const mat = metalMaterial(THREE, platedColor(metal), 0.13);
-  const samples = samplePolyline(points, CHAIN_LINK_STEP);
-  for (let i = 0; i < samples.length; i++) {
+  group.name = "chain";
+  const mat = metalMaterial(THREE, platedColor(metal), 0.1);
+  const top = from.y;
+  const bot = to.y;
+  const span = Math.max(CHAIN_LINK_STEP, top - bot);
+  const count = Math.max(3, Math.round(span / CHAIN_LINK_STEP));
+  for (let i = 0; i < count; i++) {
+    const t = count === 1 ? 0 : i / (count - 1);
     const link = new THREE.Mesh(new THREE.TorusGeometry(CHAIN_LINK_RADIUS, CHAIN_LINK_TUBE, 10, 18), mat);
-    link.position.copy(samples[i].point);
-    link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), samples[i].tangent);
-    link.rotateY(i % 2 * (Math.PI / 2));
+    link.position.set(0, top - t * span, 0);
+    link.rotation.y = i % 2 * (Math.PI / 2);
+    link.castShadow = true;
     group.add(link);
   }
   return group;
 }
-function samplePolyline(points, step) {
-  const out = [];
-  let carry = 0;
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i];
-    const b = points[i + 1];
-    const delta = b.clone().sub(a);
-    const len = delta.length() || 1e-4;
-    const tangent = delta.clone().multiplyScalar(1 / len);
-    let dist = carry;
-    while (dist <= len + 1e-6) {
-      out.push({ point: a.clone().addScaledVector(tangent, dist), tangent: tangent.clone() });
-      dist += step;
-    }
-    carry = dist - len;
-  }
-  if (!out.length) {
-    const tangent = points[1].clone().sub(points[0]).normalize();
-    out.push({ point: points[0].clone(), tangent });
-  }
-  return out;
-}
-function buildLanyard(THREE, item2, points) {
+function buildBallChain(THREE, from, to) {
   const group = new THREE.Group();
-  group.name = "lanyard";
-  if (item2.lanyardStyle === "none" || points.length < 2) return group;
-  if (item2.lanyardStyle === "chain") {
-    return buildChain(THREE, points, item2.metal);
+  group.name = "ball-chain";
+  const mat = metalMaterial(THREE, 15265524, 0.08);
+  const span = Math.max(0.4, from.y - to.y);
+  const step = 0.22;
+  const count = Math.max(4, Math.round(span / step));
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const y = from.y - t * span;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), mat);
+    ball.position.set(0, y, 0);
+    ball.castShadow = true;
+    group.add(ball);
+    if (i < count - 1) {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, step * 0.42, 8), mat);
+      barrel.position.set(0, y - step * 0.5, 0);
+      barrel.castShadow = true;
+      group.add(barrel);
+    }
   }
-  const palette = item2.braidPalette ?? ["#1F5BFF", "#F4F7FF"];
-  const curve = new THREE.CatmullRomCurve3(points, true);
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 80, 0.28, 12, true), braidMaterial(THREE, palette));
-  group.add(tube);
-  const wrapColor = parseInt((item2.wrapColor ?? "#F7F4EE").replace("#", ""), 16);
-  const top = points[0];
-  for (let i = 0; i < 7; i++) {
-    const coil = new THREE.Mesh(
-      new THREE.TorusGeometry(0.38, 0.07, 8, 16),
-      new THREE.MeshStandardMaterial({ color: wrapColor, roughness: 0.55 })
-    );
-    coil.position.set(top.x, top.y - 0.35 - i * 0.16, top.z);
-    coil.rotation.x = Math.PI / 2;
-    group.add(coil);
-  }
-  const tagColor = parseInt((item2.tagColor ?? "#F4F1EA").replace("#", ""), 16);
-  const tag = new THREE.Mesh(
-    new THREE.BoxGeometry(1.5, 1.1, 0.06),
-    new THREE.MeshStandardMaterial({ color: tagColor, roughness: 0.7 })
-  );
-  const mid = points[Math.floor(points.length * 0.35)];
-  tag.position.set(mid.x + 0.7, mid.y, mid.z + 0.2);
-  const badge = new THREE.Mesh(
-    new THREE.BoxGeometry(0.7, 0.45, 0.07),
-    new THREE.MeshStandardMaterial({ color: 2059066, roughness: 0.55 })
-  );
-  badge.position.copy(tag.position);
-  badge.position.z += 0.02;
-  group.add(tag, badge);
   return group;
 }
-function rebuildGroup(group, next) {
-  while (group.children.length) {
-    const child = group.children.pop();
-    group.remove(child);
-    const mesh = child;
-    mesh.geometry?.dispose();
-  }
-  for (const child of [...next.children]) group.add(child);
+function buildBraidLanyard(THREE, item2, claspBottom, charmHalfWidth, charmBottomY) {
+  const group = new THREE.Group();
+  group.name = "lanyard";
+  const palette = item2.braidPalette ?? ["#1F5BFF", "#F4F7FF"];
+  const outerX = -(charmHalfWidth + 2.35);
+  const drop = Math.max(4.4, claspBottom.y - charmBottomY + 1.6);
+  const pts = [
+    claspBottom.clone(),
+    new THREE.Vector3(-0.55, claspBottom.y - 0.25, 0.06),
+    new THREE.Vector3(outerX, claspBottom.y - 1.15, 0.1),
+    new THREE.Vector3(outerX - 0.15, claspBottom.y - drop * 0.55, 0.12),
+    new THREE.Vector3(outerX + 0.1, claspBottom.y - drop, 0.08),
+    new THREE.Vector3(outerX + 0.55, claspBottom.y - drop * 0.62, 0.08),
+    new THREE.Vector3(-0.7, claspBottom.y - 0.45, 0.05),
+    claspBottom.clone()
+  ];
+  const curve = new THREE.CatmullRomCurve3(pts, false);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 96, 0.16, 12, true), braidMaterial(THREE, palette));
+  tube.castShadow = true;
+  group.add(tube);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.28, 14), metalMaterial(THREE, 13620958, 0.18));
+  collar.position.copy(claspBottom);
+  collar.position.y -= 0.08;
+  collar.castShadow = true;
+  group.add(collar);
+  const tagColor = parseInt((item2.tagColor ?? "#F4F1EA").replace("#", ""), 16);
+  const tag = new THREE.Mesh(
+    new THREE.BoxGeometry(0.85, 0.58, 0.04),
+    new THREE.MeshStandardMaterial({ color: tagColor, roughness: 0.72 })
+  );
+  tag.position.set(outerX - 0.55, claspBottom.y - drop * 0.52, 0.16);
+  tag.castShadow = true;
+  const stitch = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.22, 0.05),
+    new THREE.MeshStandardMaterial({ color: 3107658, roughness: 0.6 })
+  );
+  stitch.position.copy(tag.position);
+  stitch.position.z += 0.01;
+  group.add(tag, stitch);
+  return group;
 }
 function buildMiniCharm(THREE, item2) {
   const group = new THREE.Group();
   group.name = item2.id;
-  const ring = buildJumpRing(THREE, 0.28);
-  ring.position.y = (item2.sizeCm ?? 3) * 0.52;
-  group.add(ring);
   if (item2.miniKind === "flower") {
     const glass = new THREE.MeshPhysicalMaterial({
       color: 12185800,
-      transmission: 0.85,
-      thickness: 0.25,
-      roughness: 0.08,
-      ior: 1.45,
       transparent: true,
-      clearcoat: 1
+      opacity: 0.72,
+      roughness: 0.08,
+      clearcoat: 1,
+      transmission: 0
     });
     for (let i = 0; i < 5; i++) {
-      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 12), glass);
+      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 12), glass);
       const a = i / 5 * Math.PI * 2;
-      petal.position.set(Math.cos(a) * 0.7, Math.sin(a) * 0.7, 0);
-      petal.scale.set(1, 1.15, 0.35);
+      petal.position.set(Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0);
+      petal.scale.set(1, 1.12, 0.38);
       group.add(petal);
     }
-    const center = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), new THREE.MeshStandardMaterial({ color: 16052714, roughness: 0.6 }));
-    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 14), metalMaterial(THREE, 8244842, 0.2));
-    bell.position.set(1.15, 0.9, 0.1);
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 12), new THREE.MeshStandardMaterial({ color: 16052714, roughness: 0.55 }));
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 14), metalMaterial(THREE, 14541802, 0.1));
+    bell.position.set(0.72, 0.42, 0.08);
     group.add(center, bell);
   } else if (item2.miniKind === "sushi") {
-    const rice = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 12), new THREE.MeshStandardMaterial({ color: 16250094, roughness: 0.55 }));
-    rice.scale.set(1.35, 0.55, 0.8);
-    rice.position.y = -0.25;
+    const rice = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 12), new THREE.MeshStandardMaterial({ color: 16250094, roughness: 0.55 }));
+    rice.scale.set(1.25, 0.48, 0.78);
+    rice.position.y = -0.12;
     const salmon = new THREE.Mesh(
-      new THREE.SphereGeometry(1.2, 16, 12),
+      new THREE.SphereGeometry(0.74, 16, 12),
       new THREE.MeshPhysicalMaterial({ color: 16747069, roughness: 0.28, clearcoat: 0.7 })
     );
-    salmon.scale.set(1.4, 0.42, 0.82);
-    salmon.position.y = 0.28;
+    salmon.scale.set(1.28, 0.36, 0.8);
+    salmon.position.y = 0.22;
     group.add(rice, salmon);
   } else if (item2.miniKind === "bottle") {
     const glass = new THREE.MeshPhysicalMaterial({
       color: 12577279,
-      transmission: 0.92,
-      thickness: 0.22,
-      roughness: 0.06,
-      ior: 1.45,
       transparent: true,
-      clearcoat: 1
+      opacity: 0.55,
+      roughness: 0.06,
+      clearcoat: 1,
+      transmission: 0
     });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 1.7, 16), glass);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.7, 12), glass);
-    neck.position.y = 1.1;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.22, 12), coatedMetal(THREE, 16743018));
-    cap.position.y = 1.5;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.05, 16), glass);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.38, 12), glass);
+    neck.position.y = 0.68;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.14, 12), coatedMetal(THREE, 16743018));
+    cap.position.y = 0.92;
     group.add(body, neck, cap);
   } else if (item2.miniKind === "coffee") {
     const cup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.7, 0.55, 1.15, 16),
-      new THREE.MeshPhysicalMaterial({ color: 16052198, roughness: 0.32, clearcoat: 0.45 })
+      new THREE.CylinderGeometry(0.42, 0.34, 0.72, 16),
+      new THREE.MeshPhysicalMaterial({ color: 16052198, roughness: 0.28, clearcoat: 0.5 })
     );
-    const coffee = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.12, 16), new THREE.MeshStandardMaterial({ color: 7027490, roughness: 0.4 }));
-    coffee.position.y = 0.5;
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.08, 8, 16, Math.PI), coatedMetal(THREE, 16052198));
-    handle.position.set(0.78, 0, 0);
+    const coffee = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.08, 16), new THREE.MeshStandardMaterial({ color: 7027490, roughness: 0.35 }));
+    coffee.position.y = 0.3;
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.05, 8, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 16052198, roughness: 0.3 }));
+    handle.position.set(0.46, 0, 0);
     handle.rotation.z = Math.PI / 2;
     group.add(cup, coffee, handle);
-  } else {
-    const head = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.08, 10, 28), metalMaterial(THREE, 14541802, 0.14));
-    head.scale.set(0.85, 1.15, 1);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.3, 10), metalMaterial(THREE, 14015716, 0.16));
-    handle.position.y = -2.1;
-    group.add(head, handle);
   }
+  markShadows(group);
   return group;
+}
+function miniRadius(item2) {
+  if (item2.miniKind === "bottle") return 0.42;
+  if (item2.miniKind === "coffee") return 0.55;
+  if (item2.miniKind === "sushi") return 0.7;
+  return 0.55;
+}
+function transformArcPoint(radius, theta, scaleX, scaleY, rotZ) {
+  const lx = radius * Math.cos(theta) * scaleX;
+  const ly = radius * Math.sin(theta) * scaleY;
+  return {
+    x: lx * Math.cos(rotZ) - ly * Math.sin(rotZ),
+    y: lx * Math.sin(rotZ) + ly * Math.cos(rotZ)
+  };
+}
+function markShadows(root) {
+  root.traverse((obj) => {
+    const mesh = obj;
+    if (mesh.isMesh) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    }
+  });
 }
 function braidMaterial(THREE, palette) {
   const size = 128;
@@ -30711,7 +31413,7 @@ function braidMaterial(THREE, palette) {
       const i = (y * size + x) * 4;
       const weave = (x + y) % 16 < 8 !== (x - y + 128) % 16 < 8;
       const c = weave ? c0 : c1;
-      const shade = 0.82 + 0.18 * Math.sin((x + y) * 0.4);
+      const shade = 0.84 + 0.16 * Math.sin((x + y) * 0.45);
       data[i] = c[0] * shade;
       data[i + 1] = c[1] * shade;
       data[i + 2] = c[2] * shade;
@@ -30722,21 +31424,13 @@ function braidMaterial(THREE, palette) {
   map.needsUpdate = true;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(3, 14);
+  map.repeat.set(4, 16);
   setTextureSRGB(THREE, map);
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.58, metalness: 0.04 });
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.62, metalness: 0.02 });
 }
 function hex(value) {
   const n = parseInt(value.replace("#", ""), 16);
   return [n >> 16 & 255, n >> 8 & 255, n & 255];
-}
-function transformArcPoint(radius, theta, scaleX, scaleY, rotZ) {
-  const lx = radius * Math.cos(theta) * scaleX;
-  const ly = radius * Math.sin(theta) * scaleY;
-  return {
-    x: lx * Math.cos(rotZ) - ly * Math.sin(rotZ),
-    y: lx * Math.sin(rotZ) + ly * Math.cos(rotZ)
-  };
 }
 
 // ../packages/core/src/lighting/studio.ts
@@ -30744,30 +31438,51 @@ function createStudioRig(THREE, renderer, scene) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader?.();
   const envScene = buildEnvScene(THREE);
-  const envMap = pmrem.fromScene(envScene, 0.035).texture;
+  const envMap = pmrem.fromScene(envScene, 0.04).texture;
   scene.environment = envMap;
   pmrem.dispose();
   disposeObject(envScene);
-  const hemi = new THREE.HemisphereLight(16774890, 13616824, 0.58);
-  const key = new THREE.DirectionalLight(16774372, 1.85);
-  key.position.set(8, 12, 14);
-  const rim = new THREE.DirectionalLight(16777215, 2.35);
-  rim.position.set(-10, 4, -8);
-  const fill = new THREE.DirectionalLight(16771282, 0.42);
-  fill.position.set(-4, -2, 10);
-  const kick = new THREE.PointLight(16777215, 0.7, 40);
-  kick.position.set(2, 8, 10);
-  scene.add(hemi, key, rim, fill, kick);
+  const hemi = new THREE.HemisphereLight(16775408, 14209736, 0.42);
+  const key = new THREE.DirectionalLight(16774374, 2.15);
+  key.position.set(-6.5, 8.5, 7.5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.radius = 5;
+  key.shadow.bias = -4e-4;
+  key.shadow.camera.near = 1;
+  key.shadow.camera.far = 28;
+  key.shadow.camera.left = -8;
+  key.shadow.camera.right = 8;
+  key.shadow.camera.top = 10;
+  key.shadow.camera.bottom = -10;
+  const rim = new THREE.DirectionalLight(16777215, 1.15);
+  rim.position.set(7, 3, -5);
+  const fill = new THREE.DirectionalLight(16771282, 0.38);
+  fill.position.set(3, -1, 8);
+  scene.add(hemi, key, rim, fill);
   const backdrop = createBackdrop(THREE);
   scene.add(backdrop);
+  const shadowCatcher = new THREE.Mesh(
+    new THREE.PlaneGeometry(22, 28),
+    new THREE.ShadowMaterial({ opacity: 0.16, transparent: true })
+  );
+  shadowCatcher.position.set(0, 0, -0.6);
+  shadowCatcher.receiveShadow = true;
+  shadowCatcher.name = "shadow-catcher";
+  scene.add(shadowCatcher);
+  scene.background = new THREE.Color(15790057);
   return {
     envMap,
     backdrop,
-    lights: [hemi, key, rim, fill, kick],
+    shadowCatcher,
+    lights: [hemi, key, rim, fill],
+    key,
     dispose: () => {
       envMap.dispose();
       backdrop.geometry.dispose();
       backdrop.material.dispose();
+      shadowCatcher.geometry.dispose();
+      shadowCatcher.material.dispose();
     }
   };
 }
@@ -30782,15 +31497,14 @@ function buildEnvScene(THREE) {
     mesh.scale.set(...scale);
     scene.add(mesh);
   };
-  add(16775150, 9.5, [0, 10, 0], [18, 0.25, 18]);
-  add(16777215, 7.2, [3.5, 6, 8], [3.2, 2.2, 0.2]);
-  add(16773597, 4.4, [-8, 3, 2], [0.2, 10, 14]);
-  add(16054271, 3.6, [8, 2, -1], [0.2, 10, 14]);
-  add(1119e3, 1, [-6.5, 1.2, 4], [0.18, 8, 10]);
-  add(2237998, 1, [6.8, 0.4, 3], [0.18, 8, 10]);
-  add(1119e3, 1, [0, -8, 0], [18, 0.2, 18]);
-  add(2237998, 1, [0, 1, -9], [16, 10, 0.2]);
-  scene.background = new THREE.Color(1711394);
+  add(16777215, 12, [0, 10, 0], [16, 0.22, 16]);
+  add(16775150, 9, [-4, 6, 8], [2.4, 3.2, 0.18]);
+  add(16777215, 8, [5, 5, 7], [1.8, 2.6, 0.18]);
+  add(855826, 1, [-7, 1, 3], [0.16, 9, 12]);
+  add(1382430, 1, [7.2, 0.6, 2], [0.16, 9, 12]);
+  add(1053207, 1, [0, -8, 0], [18, 0.2, 18]);
+  add(1711394, 1, [0, 1, -9], [16, 10, 0.2]);
+  scene.background = new THREE.Color(1316636);
   return scene;
 }
 function createBackdrop(THREE) {
@@ -30801,28 +31515,14 @@ function createBackdrop(THREE) {
       const i = (y * size + x) * 4;
       const u = x / size;
       const v = y / size;
-      let r = 245;
-      let g = 243;
-      let b = 238;
-      const diag = u * 0.78 + v * 0.42;
-      const band = Math.sin(diag * Math.PI * 11);
-      if (band > 0.28) {
-        r += 16;
-        g += 13;
-        b += 7;
-      } else if (band < -0.22) {
-        r -= 18;
-        g -= 18;
-        b -= 16;
-      }
-      const shadow = Math.exp(-((u - 0.52) ** 2) / 0.045 - (v - 0.62) ** 2 / 0.08);
-      r -= shadow * 28;
-      g -= shadow * 26;
-      b -= shadow * 22;
-      const vignette = 1 - Math.hypot(u - 0.5, v - 0.48) * 0.18;
-      data[i] = clampByte(r * vignette);
-      data[i + 1] = clampByte(g * vignette);
-      data[i + 2] = clampByte(b * vignette);
+      const radial = Math.hypot(u - 0.5, v - 0.42);
+      const light = 1 - radial * 0.22;
+      const r = 240 * light;
+      const g = 239 * light;
+      const b = 233 * light;
+      data[i] = clampByte(r);
+      data[i + 1] = clampByte(g);
+      data[i + 2] = clampByte(b);
       data[i + 3] = 255;
     }
   }
@@ -30830,8 +31530,8 @@ function createBackdrop(THREE) {
   tex.needsUpdate = true;
   setTextureSRGB(THREE, tex);
   const mat = new THREE.MeshBasicMaterial({ map: tex });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(42, 56), mat);
-  mesh.position.set(0, -1, -9.5);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 48), mat);
+  mesh.position.set(0, 0, -1.4);
   mesh.name = "studio-backdrop";
   return mesh;
 }
@@ -30848,333 +31548,19 @@ function disposeObject(root) {
   });
 }
 
-// ../packages/core/src/physics/assembly.ts
-var CharmPhysics = class {
-  constructor() {
-    this.lanyard = null;
-    this.minis = [];
-    this.charmAngle = 0;
-    this.charmAngVel = 0;
-    this.twist = 0;
-    this.twistVel = 0;
-    this.dragging = false;
-    this.drag = null;
-    this.gravity = -980;
-    this.damping = 0.978;
-    this.charmHeight = 5;
-    this.attachDrop = 1.35;
-    this.anchor = particle(0, 9.4, 0, true);
-    this.clasp = particle(0, 7.6, 0, false);
-    this.hub = particle(0, 6.2, 0, false);
-    this.main = makeStrand("main", "main", this.hub, 3, 0.62, 2.4, 0, 0.1, false);
-  }
-  configure(opts) {
-    this.charmHeight = opts.charmHeight;
-    this.attachDrop = opts.claspAttachDrop ?? 1.35;
-    this.hub.x = this.clasp.x;
-    this.hub.y = this.clasp.y - this.attachDrop;
-    this.hub.z = this.clasp.z;
-    this.hub.px = this.hub.x;
-    this.hub.py = this.hub.y;
-    this.hub.pz = this.hub.z;
-    this.main = makeStrand("main", "main", this.hub, 1, 0.42, 2.5, 0, 0, false);
-    if (!opts.lanyardStyle || opts.lanyardStyle === "none") {
-      this.lanyard = null;
-    } else if (opts.lanyardStyle === "braid") {
-      this.lanyard = makeLoop("lanyard", this.hub, 3.3, 0.55);
-    } else {
-      const links = opts.chainLength === "long" ? 12 : 8;
-      const rest = opts.chainLength === "long" ? 0.58 : 0.48;
-      this.lanyard = makeStrand("lanyard", "lanyard", this.hub, links, rest, 0.42, 2.15, 0.28, false);
-    }
-    const keep = new Map(this.minis.map((s) => [s.id, s]));
-    this.minis = opts.miniIds.map((id, i) => {
-      const prev = keep.get(id);
-      if (prev) return prev;
-      const side = i % 2 === 0 ? -1 : 1;
-      const rank = Math.floor(i / 2) + 1;
-      const x = side * (2.55 + rank * 0.7);
-      const z = side * 0.35 + i % 3 * 0.12;
-      const size = opts.miniSizes[i] ?? 3;
-      const links = size >= 5.5 ? 4 : 3;
-      return makeStrand(id, "mini", this.hub, links, 0.55 + i * 0.08, size * 0.42, x, z, false);
-    });
-  }
-  impulse(strength = 1) {
-    const kick = (p, s) => {
-      p.px -= 0.18 * s * strength;
-      p.pz += 0.06 * s * strength;
-    };
-    kick(this.hub, 0.6);
-    kick(this.main.particles[this.main.particles.length - 1], 1);
-    this.charmAngVel += 2.4 * strength;
-    this.twistVel += 1.4 * strength;
-    if (this.lanyard) kick(this.lanyard.particles[Math.floor(this.lanyard.particles.length / 2)], 1.1);
-    for (const mini of this.minis) kick(mini.particles[mini.particles.length - 1], 1.2);
-  }
-  beginDrag(target) {
-    this.dragging = true;
-    this.drag = target;
-  }
-  dragTo(x, y, z) {
-    if (!this.dragging || !this.drag) return;
-    const p = this.resolve(this.drag);
-    if (!p || p.pinned) return;
-    p.x = x;
-    p.y = y;
-    p.z = z;
-    p.px = x;
-    p.py = y;
-    p.pz = z;
-  }
-  endDrag() {
-    this.dragging = false;
-    this.drag = null;
-  }
-  step(dt) {
-    const h = Math.min(0.033, Math.max(8e-3, dt));
-    this.integrateParticle(this.clasp, h);
-    this.integrateParticle(this.hub, h);
-    this.integrateStrand(this.main, h);
-    if (this.lanyard) this.integrateStrand(this.lanyard, h);
-    for (const mini of this.minis) this.integrateStrand(mini, h);
-    for (let k = 0; k < 14; k++) this.constrain();
-    this.collide();
-    if (this.lanyard && !this.lanyard.loop && !(this.dragging && this.drag?.strandId === "lanyard")) {
-      this.lanyard.particles.forEach((p, i) => {
-        const t = (i + 1) / this.lanyard.particles.length;
-        const targetX = 0.55 + 3.15 * t;
-        p.x += (targetX - p.x) * 0.36;
-        p.z += (0.38 - p.z) * 0.16;
-        if (i === 1 && p.x < 2.15) p.x += (2.15 - p.x) * 0.7;
-        if (i > 1 && p.y < this.hub.y - 0.7 && p.x < 3.05) p.x += (3.05 - p.x) * 0.72;
-      });
-      const first = this.lanyard.particles[0];
-      first.x += (0.18 - first.x) * 0.7;
-      first.y += (this.hub.y - this.lanyard.rest - first.y) * 0.45;
-      first.z += (0.1 - first.z) * 0.4;
-    }
-    if (!this.dragging) {
-      for (let k = 0; k < 8; k++) this.constrain();
-      this.clasp.x = 0;
-      this.clasp.z = 0;
-      this.clasp.px = 0;
-      this.clasp.pz = 0;
-      this.hub.x = 0;
-      this.hub.z = 0;
-      this.hub.y += (this.clasp.y - this.attachDrop - this.hub.y) * 0.65;
-      this.hub.px = 0;
-      this.hub.py = this.hub.y;
-      this.hub.pz = 0;
-      const attach = this.charmAttach();
-      attach.x += (0 - attach.x) * 0.82;
-      attach.z += (0 - attach.z) * 0.82;
-      attach.y += (this.hub.y - this.main.rest - attach.y) * 0.55;
-      if (Math.abs(attach.x) < 0.12) attach.x = 0;
-      if (Math.abs(attach.z) < 0.12) attach.z = 0;
-      attach.px = attach.x;
-      attach.pz = attach.z;
-      if (this.lanyard && !this.lanyard.loop) {
-        const first = this.lanyard.particles[0];
-        first.x = 0.16;
-        first.y = this.hub.y - this.lanyard.rest;
-        first.z = 0.12;
-        first.px = first.x;
-        first.py = first.y;
-        first.pz = first.z;
-      }
-    }
-    this.integrateCharm(h);
-    if (!this.dragging) {
-      this.charmAngVel *= 0.92;
-      this.twistVel *= 0.88;
-      const attach = this.charmAttach();
-      const aligned = Math.abs(attach.x - this.hub.x) < 0.05 && Math.abs(attach.z - this.hub.z) < 0.05;
-      if (aligned) {
-        this.charmAngle = 0;
-        this.charmAngVel = 0;
-      }
-      this.twist += (0 - this.twist) * 0.18;
-      if (Math.abs(this.twist) < 0.16) {
-        this.twist = 0;
-        this.twistVel = 0;
-      }
-    }
-  }
-  charmAttach() {
-    return this.main.particles[this.main.particles.length - 1];
-  }
-  allDragParticles() {
-    const out = [
-      { target: { strandId: "hub", index: 0 }, particle: this.hub }
-    ];
-    const add = (strand) => {
-      strand.particles.forEach((particle2, index) => out.push({ target: { strandId: strand.id, index }, particle: particle2 }));
-    };
-    add(this.main);
-    if (this.lanyard) add(this.lanyard);
-    for (const mini of this.minis) add(mini);
-    return out;
-  }
-  resolve(target) {
-    if (target.strandId === "hub") return this.hub;
-    const strand = this.findStrand(target.strandId);
-    return strand?.particles[target.index] ?? null;
-  }
-  findStrand(id) {
-    if (id === "main") return this.main;
-    if (id === "lanyard") return this.lanyard;
-    return this.minis.find((s) => s.id === id) ?? null;
-  }
-  integrateParticle(p, dt) {
-    if (p.pinned) return;
-    if (this.dragging && this.drag && this.resolve(this.drag) === p) return;
-    const vx = (p.x - p.px) * this.damping;
-    const vy = (p.y - p.py) * this.damping;
-    const vz = (p.z - p.pz) * this.damping;
-    p.px = p.x;
-    p.py = p.y;
-    p.pz = p.z;
-    p.x += vx;
-    p.y += vy + this.gravity * dt * dt;
-    p.z += vz * 0.985;
-  }
-  integrateStrand(strand, dt) {
-    for (const p of strand.particles) this.integrateParticle(p, dt);
-  }
-  constrain() {
-    this.distance(this.anchor, this.clasp, 1.7);
-    this.distance(this.clasp, this.hub, this.attachDrop);
-    this.constrainStrand(this.main, this.hub);
-    if (this.lanyard) this.constrainStrand(this.lanyard, this.hub);
-    for (const mini of this.minis) this.constrainStrand(mini, this.hub);
-  }
-  constrainStrand(strand, hub) {
-    this.distance(hub, strand.particles[0], strand.rest);
-    for (let i = 0; i < strand.particles.length - 1; i++) {
-      this.distance(strand.particles[i], strand.particles[i + 1], strand.rest);
-    }
-    if (strand.loop) this.distance(strand.particles[strand.particles.length - 1], hub, strand.rest);
-  }
-  distance(a, b, rest) {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const dz = b.z - a.z;
-    const dist = Math.hypot(dx, dy, dz) || 1e-4;
-    const diff = (dist - rest) / dist;
-    const aLock = a.pinned || this.dragging && this.drag && this.resolve(this.drag) === a;
-    const bLock = b.pinned || this.dragging && this.drag && this.resolve(this.drag) === b;
-    const aInv = aLock ? 0 : 1;
-    const bInv = bLock ? 0 : 1;
-    const sum = aInv + bInv || 1;
-    a.x += dx * diff * (aInv / sum);
-    a.y += dy * diff * (aInv / sum);
-    a.z += dz * diff * (aInv / sum);
-    b.x -= dx * diff * (bInv / sum);
-    b.y -= dy * diff * (bInv / sum);
-    b.z -= dz * diff * (bInv / sum);
-  }
-  collide() {
-    const attach = this.charmAttach();
-    const charmBody = particle(attach.x, attach.y - this.charmHeight * 0.52, attach.z, false);
-    const bodies = [
-      { p: charmBody, r: 2.2, pull: attach }
-    ];
-    if (this.lanyard && !this.lanyard.loop) {
-      for (const p of this.lanyard.particles) bodies.push({ p, r: this.lanyard.radius, chain: true });
-    } else if (this.lanyard) {
-      const mid = this.lanyard.particles[Math.floor(this.lanyard.particles.length / 2)];
-      bodies.push({ p: mid, r: this.lanyard.radius });
-    }
-    for (const mini of this.minis) bodies.push({ p: mini.particles[mini.particles.length - 1], r: mini.radius });
-    for (let i = 0; i < bodies.length; i++) {
-      for (let j = i + 1; j < bodies.length; j++) {
-        const a = bodies[i];
-        const b = bodies[j];
-        if (a.chain && b.chain) continue;
-        const dx = b.p.x - a.p.x;
-        const dy = b.p.y - a.p.y;
-        const dz = b.p.z - a.p.z;
-        const dist = Math.hypot(dx, dy, dz) || 1e-4;
-        const min = a.r + b.r;
-        if (dist < min) {
-          const push = (min - dist) / dist * 0.38;
-          if (!a.pull) {
-            a.p.x -= dx * push;
-            a.p.y -= dy * push * 0.25;
-            a.p.z -= dz * push;
-          }
-          if (!b.pull) {
-            b.p.x += dx * push;
-            b.p.y += dy * push * 0.25;
-            b.p.z += dz * push;
-          }
-        }
-      }
-    }
-  }
-  integrateCharm(dt) {
-    const attach = this.charmAttach();
-    const target = Math.atan2(attach.x - this.hub.x, this.hub.y - attach.y);
-    const err = wrap(target - this.charmAngle);
-    this.charmAngVel += err * 12 * dt;
-    this.charmAngVel *= 0.972;
-    this.charmAngle += this.charmAngVel * dt;
-    this.twistVel += -this.twist * 9 * dt;
-    this.twistVel *= 0.965;
-    this.twist += this.twistVel * dt;
-  }
-};
-function makeStrand(id, kind, hub, links, rest, radius, offsetX, offsetZ, loop) {
-  const particles = [];
-  for (let i = 1; i <= links; i++) {
-    particles.push(particle(hub.x + offsetX * (i / links), hub.y - i * rest, hub.z + offsetZ, false));
-  }
-  return { id, kind, particles, rest, radius, loop };
-}
-function makeLoop(id, hub, offsetX, offsetZ) {
-  const rest = 1.72;
-  const particles = [];
-  const drop = 15.8;
-  const steps = 12;
-  for (let i = 1; i <= steps; i++) {
-    const t = i / (steps + 1);
-    const y = hub.y - Math.sin(t * Math.PI) * drop;
-    const x = hub.x + offsetX + Math.sin(t * Math.PI) * 1.15;
-    particles.push(particle(x, y, hub.z + offsetZ, false));
-  }
-  return { id, kind: "lanyard", particles, rest, radius: 1.3, loop: true };
-}
-function particle(x, y, z, pinned) {
-  return { x, y, z, px: x, py: y, pz: z, pinned };
-}
-function wrap(a) {
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
-}
-
 // ../packages/core/src/scene/CharmEngine.ts
 var CharmEngine = class {
   constructor(opts) {
-    this.physics = new CharmPhysics();
     this.selection = { ...DEFAULT_SELECTION, charmIds: [] };
     this.charm = null;
-    this.claspGroup = null;
-    this.lanyardGroup = null;
-    this.mainChain = null;
-    this.jumpRing = null;
-    this.miniGroups = [];
-    this.miniChains = [];
-    this.draggingCharm = false;
-    this.orbiting = false;
-    this.lastPointer = { x: 0, y: 0 };
-    this.orbit = { yaw: 0, pitch: 0, targetYaw: 0, targetPitch: 0 };
-    this.clockLast = 0;
+    this.clasp = null;
+    this.controls = null;
+    this.home = { position: { x: 0, y: 0.2, z: 14 }, target: { x: 0, y: 0, z: 0 } };
+    this.resetting = false;
     this.raf = 0;
     this.running = false;
     this.artwork = null;
-    this.hitMap = /* @__PURE__ */ new Map();
+    this.fallbackOrbit = { yaw: 0, pitch: 0.04, dist: 14, dragging: false, lastX: 0, lastY: 0 };
     this.THREE = opts.THREE;
     this.canvas = opts.canvas;
     this.width = opts.width;
@@ -31183,28 +31569,33 @@ var CharmEngine = class {
     this.renderer = new THREE.WebGLRenderer({
       canvas: opts.canvas,
       antialias: true,
-      alpha: true,
+      alpha: false,
       preserveDrawingBuffer: true
     });
     this.renderer.setPixelRatio(Math.min(opts.pixelRatio ?? 2, 2));
     this.renderer.setSize(opts.width, opts.height, false);
     configureRenderer(THREE, this.renderer);
-    this.renderer.setClearColor(16118766, 1);
+    this.renderer.setClearColor(15790057, 1);
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(34, opts.width / Math.max(1, opts.height), 0.2, 120);
-    this.camera.position.set(0, 3.6, 26);
+    this.camera = new THREE.PerspectiveCamera(32, opts.width / Math.max(1, opts.height), 0.1, 80);
+    this.camera.position.set(0, 0.2, 14);
     this.studio = createStudioRig(THREE, this.renderer, this.scene);
     this.assembly = new THREE.Group();
+    this.assembly.name = "assembly";
     this.scene.add(this.assembly);
-    this.caustic = new THREE.Mesh(
-      new THREE.CircleGeometry(4.2, 32),
-      new THREE.MeshBasicMaterial({ color: 14278115, transparent: true, opacity: 0.28, depthWrite: false })
-    );
-    this.caustic.position.set(0.2, -6.4, -9.2);
-    this.scene.add(this.caustic);
-    this.raycaster = new THREE.Raycaster();
-    this.pointerNdc = new THREE.Vector2();
-    this.rebuildAccessories();
+    const canvasEl = opts.canvas;
+    if (opts.OrbitControls && typeof canvasEl.addEventListener === "function") {
+      this.controls = new opts.OrbitControls(this.camera, canvasEl);
+      this.controls.enableDamping = true;
+      this.controls.dampingFactor = 0.07;
+      this.controls.enablePan = false;
+      this.controls.enableZoom = true;
+      this.controls.minDistance = 7;
+      this.controls.maxDistance = 28;
+      this.controls.target.set(0, 0, 0);
+      this.controls.update();
+    }
+    this.rebuildAssembly();
   }
   setArtwork(image) {
     this.artwork = image;
@@ -31214,20 +31605,17 @@ var CharmEngine = class {
     }
     this.charm = buildPvcCharm(this.THREE, image);
     this.applyBoardToCharm();
-    this.assembly.add(this.charm.group);
-    this.physics.charmHeight = this.charm.height;
-    this.physics.impulse(0.45);
+    this.rebuildAssembly();
   }
-  setSelection(selection, impulse = true) {
+  setSelection(selection, _impulse = false) {
     this.selection = {
       claspId: selection.claspId,
       lanyardId: selection.lanyardId,
-      charmIds: [...selection.charmIds],
+      charmIds: selection.charmIds.slice(0, 2),
       boardColorId: selection.boardColorId || DEFAULT_SELECTION.boardColorId
     };
-    this.rebuildAccessories();
+    this.rebuildAssembly();
     this.applyBoardToCharm();
-    if (impulse) this.physics.impulse(0.85);
   }
   setBoardColor(boardColorId) {
     this.selection.boardColorId = boardColorId;
@@ -31242,43 +31630,33 @@ var CharmEngine = class {
     this.camera.updateProjectionMatrix();
   }
   handlePointer(p) {
-    const ndcX = p.x / this.width * 2 - 1;
-    const ndcY = -(p.y / this.height) * 2 + 1;
+    if (this.controls) return;
     if (p.phase === "down") {
-      this.lastPointer = { x: p.x, y: p.y };
-      const hit = this.hitTarget(ndcX, ndcY);
-      if (hit) {
-        this.draggingCharm = true;
-        this.orbiting = false;
-        this.physics.beginDrag(hit);
-        this.dragTo(ndcX, ndcY);
-      } else {
-        this.orbiting = true;
-        this.draggingCharm = false;
-      }
+      this.fallbackOrbit.dragging = true;
+      this.fallbackOrbit.lastX = p.x;
+      this.fallbackOrbit.lastY = p.y;
       return;
     }
-    if (p.phase === "move") {
-      if (this.draggingCharm) this.dragTo(ndcX, ndcY);
-      else if (this.orbiting) {
-        const dx = (p.x - this.lastPointer.x) / this.width;
-        const dy = (p.y - this.lastPointer.y) / this.height;
-        this.orbit.targetYaw += dx * 1.5;
-        this.orbit.targetPitch = clamp2(this.orbit.targetPitch + dy * 1, -0.4, 0.5);
-        this.lastPointer = { x: p.x, y: p.y };
-      }
+    if (p.phase === "move" && this.fallbackOrbit.dragging) {
+      const dx = (p.x - this.fallbackOrbit.lastX) / this.width;
+      const dy = (p.y - this.fallbackOrbit.lastY) / this.height;
+      this.fallbackOrbit.yaw += dx * 2.4;
+      this.fallbackOrbit.pitch = clamp2(this.fallbackOrbit.pitch + dy * 1.6, -0.7, 0.85);
+      this.fallbackOrbit.lastX = p.x;
+      this.fallbackOrbit.lastY = p.y;
+      this.applyFallbackCamera();
       return;
     }
-    this.draggingCharm = false;
-    this.orbiting = false;
-    this.physics.endDrag();
-    this.orbit.targetYaw *= 0.4;
-    this.orbit.targetPitch *= 0.4;
+    this.fallbackOrbit.dragging = false;
+  }
+  resetCamera() {
+    this.resetting = true;
+    this.fallbackOrbit.yaw = 0;
+    this.fallbackOrbit.pitch = 0.04;
   }
   start() {
     if (this.running) return;
     this.running = true;
-    this.clockLast = now2();
     const loop = () => {
       if (!this.running) return;
       this.tick();
@@ -31291,25 +31669,9 @@ var CharmEngine = class {
     caf(this.canvas, this.raf);
   }
   tick() {
-    const t = now2();
-    const dt = Math.min(0.033, (t - this.clockLast) / 1e3 || 0.016);
-    this.clockLast = t;
-    this.physics.step(dt);
-    this.syncTransforms();
-    this.orbit.yaw += (this.orbit.targetYaw - this.orbit.yaw) * 0.08;
-    this.orbit.pitch += (this.orbit.targetPitch - this.orbit.pitch) * 0.08;
-    if (!this.orbiting) {
-      this.orbit.targetYaw += (0 - this.orbit.targetYaw) * 0.03;
-      this.orbit.targetPitch += (0 - this.orbit.targetPitch) * 0.03;
-    }
-    const radius = 26;
-    const midY = this.assemblyMidY();
-    this.camera.position.set(
-      Math.sin(this.orbit.yaw) * radius,
-      midY + 0.12 + this.orbit.pitch * 8,
-      Math.cos(this.orbit.yaw) * radius
-    );
-    this.camera.lookAt(0, midY, 0);
+    if (this.resetting) this.stepReset();
+    if (this.controls) this.controls.update();
+    else this.applyFallbackCamera();
     this.renderer.render(this.scene, this.camera);
   }
   snapshot() {
@@ -31324,184 +31686,143 @@ var CharmEngine = class {
   getCharmBuild() {
     return this.charm;
   }
+  getCameraYaw() {
+    const dx = this.camera.position.x - (this.controls?.target.x ?? 0);
+    const dz = this.camera.position.z - (this.controls?.target.z ?? 0);
+    return Math.atan2(dx, dz);
+  }
   dispose() {
     this.stop();
+    this.controls?.dispose?.();
     this.charm?.dispose();
     this.studio.dispose();
     this.renderer.dispose();
   }
-  rebuildAccessories() {
+  rebuildAssembly() {
+    this.assembly.position.set(0, 0, 0);
+    while (this.assembly.children.length) this.assembly.remove(this.assembly.children[0]);
     const THREE = this.THREE;
-    const clear = (obj) => {
-      if (obj) this.assembly.remove(obj);
-    };
-    clear(this.claspGroup);
-    clear(this.lanyardGroup);
-    clear(this.mainChain);
-    clear(this.jumpRing);
-    for (const g of this.miniGroups) this.assembly.remove(g);
-    for (const g of this.miniChains) this.assembly.remove(g);
-    this.hitMap.clear();
-    const clasp = getItem(this.selection.claspId);
+    const claspItem = getItem(this.selection.claspId);
     const lanyard = getItem(this.selection.lanyardId);
-    const minis = this.selection.charmIds.map(getItem);
-    this.physics.configure({
-      lanyardStyle: lanyard.lanyardStyle,
-      chainLength: lanyard.chainLength,
-      miniIds: this.selection.charmIds,
-      miniSizes: minis.map((m) => m.sizeCm ?? 3),
-      charmHeight: this.charm?.height ?? 5,
-      claspAttachDrop: claspAttachDrop(clasp)
-    });
-    this.claspGroup = buildClasp(THREE, clasp);
-    this.mainChain = new THREE.Group();
-    this.jumpRing = buildJumpRing(THREE, 0.38);
-    this.lanyardGroup = buildLanyard(THREE, lanyard, this.lanyardPoints());
-    this.miniGroups = minis.map((item2) => buildMiniCharm(THREE, item2));
-    this.miniChains = this.physics.minis.map((strand) => buildChain(THREE, this.pointsOf(this.physics.hub, strand.particles), "silver"));
-    this.assembly.add(this.claspGroup, this.mainChain, this.jumpRing, this.lanyardGroup, ...this.miniChains, ...this.miniGroups);
-    this.hitMap.set(this.claspGroup, { strandId: "hub", index: 0 });
-    if (this.charm) this.hitMap.set(this.charm.group, { strandId: "main", index: this.physics.main.particles.length - 1 });
-    this.miniGroups.forEach((g, i) => this.hitMap.set(g, { strandId: this.physics.minis[i].id, index: this.physics.minis[i].particles.length - 1 }));
-    if (this.lanyardGroup && this.physics.lanyard) {
-      this.hitMap.set(this.lanyardGroup, { strandId: "lanyard", index: Math.floor(this.physics.lanyard.particles.length / 2) });
-    }
-  }
-  syncTransforms() {
-    if (this.claspGroup) {
-      this.claspGroup.position.set(this.physics.clasp.x, this.physics.clasp.y, this.physics.clasp.z);
-      this.claspGroup.rotation.set(0, 0, 0);
-    }
-    const attach = this.physics.charmAttach();
-    if (this.jumpRing) {
-      this.jumpRing.position.set(this.physics.hub.x, this.physics.hub.y - 0.18, this.physics.hub.z);
-      this.jumpRing.rotation.set(Math.PI / 2.05, Math.PI / 2, 0);
-    }
+    const minis = this.selection.charmIds.slice(0, 2).map(getItem);
+    const holeY = 0;
     if (this.charm) {
-      const hang = this.charm.hangLocal;
-      const resting = !this.physics.dragging && Math.abs(this.physics.charmAngle) < 0.02 && Math.abs(this.physics.twist) < 0.04;
-      this.charm.group.position.set(attach.x - hang.x, attach.y - hang.y, attach.z);
-      this.charm.group.rotation.x = 0;
-      this.charm.group.rotation.z = resting ? 0 : this.physics.charmAngle * 0.22;
-      this.charm.group.rotation.y = resting ? 0 : this.physics.twist * 0.12;
-      this.caustic.position.x = attach.x * 0.35;
-      this.caustic.position.y = attach.y - this.charm.height * 0.55;
+      this.charm.group.position.set(-this.charm.hangLocal.x, holeY - this.charm.hangLocal.y, 0);
+      this.charm.group.rotation.set(0, 0, 0);
+      this.assembly.add(this.charm.group);
     }
-    if (this.lanyardGroup) {
-      rebuildGroup(this.lanyardGroup, buildLanyard(this.THREE, getItem(this.selection.lanyardId), this.lanyardPoints()));
+    const gap = connectorLength(lanyard);
+    this.clasp = buildClasp(THREE, claspItem);
+    const claspY = holeY + gap - this.clasp.bottomRingPos.y;
+    this.clasp.group.position.set(0, claspY, 0);
+    this.assembly.add(this.clasp.group);
+    const claspBottom = new THREE.Vector3(0, holeY + gap, 0);
+    const holePos = new THREE.Vector3(0, holeY, 0);
+    if (lanyard.lanyardStyle === "chain") {
+      this.assembly.add(buildVerticalChain(THREE, claspBottom, holePos, lanyard.metal));
+    } else if (lanyard.lanyardStyle === "ball") {
+      this.assembly.add(buildBallChain(THREE, claspBottom, holePos));
+    } else {
+      const ring = buildJumpRing(THREE, Math.max(0.22, gap * 0.48));
+      ring.position.set(0, (claspBottom.y + holePos.y) / 2, 0);
+      this.assembly.add(ring);
     }
-    this.physics.minis.forEach((strand, i) => {
-      const end = strand.particles[strand.particles.length - 1];
-      const g = this.miniGroups[i];
-      if (g) {
-        g.position.set(end.x, end.y, end.z);
-        g.rotation.z = (end.x - this.physics.hub.x) * 0.08;
-      }
-      const chain = this.miniChains[i];
-      if (chain) rebuildGroup(chain, buildChain(this.THREE, this.pointsOf(this.physics.hub, strand.particles), "silver"));
+    if (lanyard.lanyardStyle === "braid") {
+      const half = this.charm?.halfWidth ?? 2.2;
+      const bottom = this.charm ? this.charm.group.position.y - this.charm.height * 0.5 : -2.5;
+      this.assembly.add(buildBraidLanyard(THREE, lanyard, claspBottom, half, bottom));
+    }
+    minis.forEach((item2, i) => {
+      const slot = i === 0 ? 0 : 1;
+      const radius = miniRadius(item2);
+      const half = this.charm?.halfWidth ?? 2.2;
+      const braidClear = lanyard.lanyardStyle === "braid" ? 1.7 : 0;
+      const x = miniSlotX(slot, half + braidClear, radius);
+      const hangY = holeY - 0.15;
+      const mini = buildMiniCharm(THREE, item2);
+      mini.position.set(x, hangY - 1.15, 0.06);
+      const ring = buildJumpRing(THREE, 0.16);
+      ring.position.set(x, hangY - 0.22, 0.06);
+      const chainTop = claspBottom.clone();
+      const chainBot = new THREE.Vector3(x, hangY, 0.06);
+      const chain = buildMiniConnector(THREE, chainTop, chainBot);
+      this.assembly.add(chain, ring, mini);
     });
+    this.frameAssembly();
+  }
+  frameAssembly() {
+    const THREE = this.THREE;
+    const box = new THREE.Box3().setFromObject(this.assembly);
+    if (box.isEmpty()) return;
+    const center = box.getCenter(new THREE.Vector3());
+    this.assembly.position.sub(center);
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z, 1);
+    const fov2 = this.camera.fov * Math.PI / 180;
+    const fitH = maxDim / (2 * Math.tan(fov2 / 2));
+    const fitW = fitH / Math.max(0.4, this.camera.aspect);
+    const dist = Math.max(fitH, fitW) * 1.18;
+    this.home.target = { x: 0, y: 0, z: 0 };
+    this.home.position = { x: 0, y: 0.15, z: dist };
+    this.fallbackOrbit.dist = dist;
+    if (this.controls) {
+      this.controls.target.set(0, 0, 0);
+      this.controls.minDistance = Math.max(5, dist * 0.55);
+      this.controls.maxDistance = dist * 2.1;
+    }
+    if (!this.resetting) {
+      const yaw = this.getCameraYaw();
+      if (Math.abs(yaw) < 0.02) {
+        this.camera.position.set(0, 0.15, dist);
+        this.camera.lookAt(0, 0, 0);
+      }
+    }
+    this.controls?.update();
   }
   applyBoardToCharm() {
     if (!this.charm) return;
-    const board2 = getBoardColor(this.selection.boardColorId);
-    const pvc = this.charm.group.children[0];
-    const mat = pvc.material;
-    applyBoardMaterial(mat, board2);
-    const causticMat = this.caustic.material;
-    causticMat.color.setHex(board2.shadow);
-    const edge = this.charm.group.getObjectByName("pvc-edge");
-    if (edge) edge.material.color.setHex(board2.edge);
+    applyBoardFinish(this.charm.faceMat, this.charm.sideMat, getBoardColor(this.selection.boardColorId));
   }
-  pointsOf(hub, particles) {
-    return [hub, ...particles].map((p) => new this.THREE.Vector3(p.x, p.y, p.z));
+  applyFallbackCamera() {
+    const { yaw, pitch, dist } = this.fallbackOrbit;
+    this.camera.position.set(Math.sin(yaw) * dist, 0.15 + pitch * 4, Math.cos(yaw) * dist);
+    this.camera.lookAt(0, 0, 0);
   }
-  lanyardPoints() {
-    if (!this.physics.lanyard) return [];
-    const item2 = getItem(this.selection.lanyardId);
-    if (item2.lanyardStyle === "chain") {
-      const attachY = this.claspGroup?.userData.attachY;
-      const start = typeof attachY === "number" ? {
-        x: this.physics.clasp.x,
-        y: this.physics.clasp.y + attachY,
-        z: this.physics.clasp.z
-      } : this.physics.hub;
-      return [start, this.physics.hub, ...this.physics.lanyard.particles].map(
-        (p) => new this.THREE.Vector3(p.x, p.y, p.z)
-      );
+  stepReset() {
+    const target = this.home.position;
+    this.camera.position.x += (target.x - this.camera.position.x) * 0.14;
+    this.camera.position.y += (target.y - this.camera.position.y) * 0.14;
+    this.camera.position.z += (target.z - this.camera.position.z) * 0.14;
+    if (this.controls) this.controls.target.set(0, 0, 0);
+    this.camera.lookAt(0, 0, 0);
+    if (this.camera.position.distanceTo(new this.THREE.Vector3(target.x, target.y, target.z)) < 0.04) {
+      this.camera.position.set(target.x, target.y, target.z);
+      this.resetting = false;
+      this.controls?.update();
     }
-    return this.pointsOf(this.physics.hub, this.physics.lanyard.particles);
-  }
-  assemblyMidY() {
-    const claspTop = this.physics.clasp.y + 2.35;
-    const attach = this.physics.charmAttach();
-    const hangY = this.charm?.hangLocal.y ?? 2.1;
-    const charmBottom = attach.y - hangY - (this.charm?.height ?? 5) * 0.5;
-    let bottom = charmBottom;
-    if (this.physics.lanyard) {
-      const last = this.physics.lanyard.particles[this.physics.lanyard.particles.length - 1];
-      bottom = Math.min(bottom, last.y - 0.45);
-    }
-    return (claspTop + bottom) / 2;
-  }
-  hitTarget(ndcX, ndcY) {
-    this.pointerNdc.set(ndcX, ndcY);
-    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const targets = [];
-    if (this.charm) targets.push(this.charm.group);
-    if (this.claspGroup) targets.push(this.claspGroup);
-    if (this.lanyardGroup) targets.push(this.lanyardGroup);
-    targets.push(...this.miniGroups);
-    const hits = this.raycaster.intersectObjects(targets, true);
-    if (!hits.length) return null;
-    let obj = hits[0].object;
-    while (obj) {
-      const mapped = this.hitMap.get(obj);
-      if (mapped) return mapped;
-      obj = obj.parent;
-    }
-    return { strandId: "main", index: this.physics.main.particles.length - 1 };
-  }
-  dragTo(ndcX, ndcY) {
-    this.pointerNdc.set(ndcX, ndcY);
-    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const plane = new this.THREE.Plane(new this.THREE.Vector3(0, 0, 1), 0);
-    const hit = new this.THREE.Vector3();
-    this.raycaster.ray.intersectPlane(plane, hit);
-    if (!hit) return;
-    this.physics.dragTo(hit.x, hit.y, hit.z * 0.25);
-    this.physics.twistVel += ndcX * 0.02;
   }
 };
-function applyBoardMaterial(mat, board2) {
-  mat.color.setHex(board2.color);
-  mat.transmission = 0;
-  mat.transparent = true;
-  mat.opacity = board2.id === "board-clear" || board2.id === "board-iridescent" ? 0.46 : 0.78;
-  mat.thickness = 0.35;
-  mat.ior = 1.5;
-  mat.roughness = 0.03;
-  mat.clearcoat = 1;
-  mat.clearcoatRoughness = 0.04;
-  const anyMat = mat;
-  if (anyMat.attenuationColor) anyMat.attenuationColor.setHex(board2.attenuation);
-  if (anyMat.attenuationTint) anyMat.attenuationTint.setHex(board2.attenuation);
-  if (typeof anyMat.attenuationDistance === "number") anyMat.attenuationDistance = board2.attenuationDistance;
-  if (typeof anyMat.iridescence === "number") {
-    anyMat.iridescence = board2.iridescence;
-    anyMat.iridescenceIOR = 1.35;
-    anyMat.iridescenceThicknessMinimum = 120;
-    anyMat.iridescenceThicknessMaximum = 480;
-  } else if (typeof anyMat.sheen === "number" && board2.iridescence > 0) {
-    anyMat.sheen = 1;
-    anyMat.sheenColor?.setHex(10147839);
+function buildMiniConnector(THREE, from, to) {
+  const group = new THREE.Group();
+  const mid = new THREE.Vector3(to.x * 0.78, (from.y + to.y) * 0.52, 0.1);
+  const curve = new THREE.CatmullRomCurve3([from, mid, to]);
+  const count = Math.max(8, Math.round(curve.getLength() / 0.15));
+  for (let i = 0; i <= count; i++) {
+    const link = new THREE.Mesh(
+      new THREE.TorusGeometry(0.11, 0.026, 8, 16),
+      new THREE.MeshPhysicalMaterial({ color: 15002610, metalness: 1, roughness: 0.1, envMapIntensity: 1.8 })
+    );
+    link.position.copy(curve.getPoint(i / count));
+    const tangent = curve.getTangent(i / count).normalize();
+    link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
+    link.rotateY(i % 2 * (Math.PI / 2));
+    link.castShadow = true;
+    group.add(link);
   }
-  mat.needsUpdate = true;
+  return group;
 }
 function clamp2(v, a, b) {
   return Math.max(a, Math.min(b, v));
-}
-function now2() {
-  return typeof performance !== "undefined" ? performance.now() : Date.now();
 }
 function raf(canvas, cb) {
   const c = canvas;
@@ -31538,6 +31859,9 @@ var CutoutService = class {
       onProgress?.("\u6B63\u5728\u538B\u7F29\u56FE\u7247\u2026");
       const original = await this.decodeImage(file);
       const resized = resizeLongEdge(original, MAX_EDGE);
+      if (Math.max(original.width, original.height) > MAX_EDGE) {
+        onProgress?.("\u5DF2\u7F29\u5C0F\u5230\u5B89\u5168\u5C3A\u5BF8\u2026");
+      }
       const jpeg = await this.encodeJpeg(resized, JPEG_QUALITY);
       onProgress?.("\u6B63\u5728\u8BC6\u522B\u4E3B\u4F53\u2026");
       try {
@@ -31715,7 +32039,7 @@ function buildFactoryPackage(artwork, selection, charm) {
     dpi: DPI,
     units: "mm",
     sizeMm: 50,
-    thicknessMm: 3.5,
+    thicknessMm: 3,
     selection: {
       boardColor: getBoardColor(selection.boardColorId),
       clasp: describe(selection.claspId),

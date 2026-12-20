@@ -54,6 +54,7 @@ Page({
           width,
           height,
           pixelRatio: dpr,
+          OrbitControls: runtime.OrbitControls,
         });
         engine.setArtwork(runtime.createDemoArtwork("dog"));
         engine.setSelection(app.globalData.selection, false);

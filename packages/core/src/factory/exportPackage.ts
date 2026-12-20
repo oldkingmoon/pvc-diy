@@ -21,7 +21,7 @@ export function buildFactoryPackage(artwork: RgbaImage, selection: DiySelection,
     dpi: DPI,
     units: "mm",
     sizeMm: 50,
-    thicknessMm: 3.5,
+    thicknessMm: 3.0,
     selection: {
       boardColor: getBoardColor(selection.boardColorId),
       clasp: describe(selection.claspId),

@@ -33,7 +33,8 @@ export function configureRenderer(THREE: ThreeNS, renderer: import("three").WebG
   if ("useLegacyLights" in r) r.useLegacyLights = false;
   renderer.toneMapping = modern.ACESFilmicToneMapping ?? THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = false;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 }
 
 export function makeCanvas(width: number, height: number): HTMLCanvasElement {

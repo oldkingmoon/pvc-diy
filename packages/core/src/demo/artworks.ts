@@ -8,55 +8,89 @@ export const DEMO_ARTWORKS: { id: DemoArtworkId; label: string }[] = [
   { id: "bear", label: "示例小熊" },
 ];
 
-export function createDemoArtwork(id: DemoArtworkId, size = 512): RgbaImage {
+export function createDemoArtwork(id: DemoArtworkId, size = 768): RgbaImage {
   const data = new Uint8ClampedArray(size * size * 4);
   const img: RgbaImage = { width: size, height: size, data };
   if (id === "dog") drawDog(img);
   else if (id === "cat") drawCat(img);
   else drawBear(img);
+  inkOutline(img);
   return img;
 }
 
 function drawDog(img: RgbaImage): void {
   const s = img.width;
-  fillEllipse(img, s * 0.5, s * 0.34, s * 0.22, s * 0.2, [232, 64, 64, 255]);
-  fillEllipse(img, s * 0.28, s * 0.3, s * 0.1, s * 0.14, [232, 64, 64, 255]);
-  fillEllipse(img, s * 0.72, s * 0.3, s * 0.1, s * 0.14, [232, 64, 64, 255]);
-  fillEllipse(img, s * 0.5, s * 0.68, s * 0.24, s * 0.26, [255, 214, 64, 255]);
-  fillRect(img, s * 0.34, s * 0.5, s * 0.32, s * 0.1, [70, 110, 230, 255]);
-  fillCircle(img, s * 0.42, s * 0.32, s * 0.028, [30, 30, 30, 255]);
-  fillCircle(img, s * 0.58, s * 0.32, s * 0.028, [30, 30, 30, 255]);
-  fillEllipse(img, s * 0.5, s * 0.4, s * 0.045, s * 0.03, [40, 160, 90, 255]);
-  strokeSmile(img, s * 0.5, s * 0.44, s * 0.07);
-  drawStar(img, s * 0.5, s * 0.7, s * 0.035, [40, 40, 40, 255]);
-  scribble(img, s * 0.42, s * 0.62, "汪");
+  fillEllipse(img, s * 0.5, s * 0.62, s * 0.23, s * 0.22, [255, 214, 92, 255]);
+  fillEllipse(img, s * 0.5, s * 0.4, s * 0.24, s * 0.22, [255, 196, 120, 255]);
+  fillEllipse(img, s * 0.28, s * 0.34, s * 0.09, s * 0.14, [232, 120, 72, 255]);
+  fillEllipse(img, s * 0.72, s * 0.34, s * 0.09, s * 0.14, [232, 120, 72, 255]);
+  fillEllipse(img, s * 0.5, s * 0.46, s * 0.1, s * 0.08, [255, 232, 206, 255]);
+  fillCircle(img, s * 0.42, s * 0.38, s * 0.028, [42, 32, 28, 255]);
+  fillCircle(img, s * 0.58, s * 0.38, s * 0.028, [42, 32, 28, 255]);
+  fillCircle(img, s * 0.428, s * 0.372, s * 0.01, [255, 255, 255, 255]);
+  fillCircle(img, s * 0.588, s * 0.372, s * 0.01, [255, 255, 255, 255]);
+  fillEllipse(img, s * 0.5, s * 0.45, s * 0.035, s * 0.026, [60, 42, 38, 255]);
+  strokeSmile(img, s * 0.5, s * 0.49, s * 0.055);
+  fillEllipse(img, s * 0.38, s * 0.44, s * 0.035, s * 0.02, [255, 150, 140, 180]);
+  fillEllipse(img, s * 0.62, s * 0.44, s * 0.035, s * 0.02, [255, 150, 140, 180]);
+  fillRect(img, s * 0.36, s * 0.56, s * 0.28, s * 0.08, [86, 132, 214, 255]);
+  fillCircle(img, s * 0.5, s * 0.7, s * 0.03, [232, 86, 78, 255]);
 }
 
 function drawCat(img: RgbaImage): void {
   const s = img.width;
-  fillTriangle(img, s * 0.3, s * 0.28, s * 0.38, s * 0.08, s * 0.46, s * 0.28, [255, 168, 72, 255]);
-  fillTriangle(img, s * 0.54, s * 0.28, s * 0.62, s * 0.08, s * 0.7, s * 0.28, [255, 168, 72, 255]);
-  fillEllipse(img, s * 0.5, s * 0.36, s * 0.24, s * 0.2, [255, 186, 92, 255]);
-  fillEllipse(img, s * 0.5, s * 0.7, s * 0.22, s * 0.24, [120, 210, 170, 255]);
-  fillCircle(img, s * 0.42, s * 0.34, s * 0.03, [40, 40, 40, 255]);
-  fillCircle(img, s * 0.58, s * 0.34, s * 0.03, [40, 40, 40, 255]);
-  fillTriangle(img, s * 0.5, s * 0.4, s * 0.47, s * 0.44, s * 0.53, s * 0.44, [230, 90, 110, 255]);
-  strokeSmile(img, s * 0.5, s * 0.46, s * 0.06);
-  scribble(img, s * 0.43, s * 0.66, "喵");
+  fillTriangle(img, s * 0.3, s * 0.3, s * 0.36, s * 0.1, s * 0.46, s * 0.28, [255, 176, 92, 255]);
+  fillTriangle(img, s * 0.54, s * 0.28, s * 0.64, s * 0.1, s * 0.7, s * 0.3, [255, 176, 92, 255]);
+  fillTriangle(img, s * 0.34, s * 0.28, s * 0.37, s * 0.16, s * 0.43, s * 0.27, [255, 214, 186, 255]);
+  fillTriangle(img, s * 0.57, s * 0.27, s * 0.63, s * 0.16, s * 0.66, s * 0.28, [255, 214, 186, 255]);
+  fillEllipse(img, s * 0.5, s * 0.4, s * 0.23, s * 0.2, [255, 196, 120, 255]);
+  fillEllipse(img, s * 0.5, s * 0.66, s * 0.2, s * 0.2, [120, 196, 168, 255]);
+  fillCircle(img, s * 0.42, s * 0.38, s * 0.03, [40, 36, 32, 255]);
+  fillCircle(img, s * 0.58, s * 0.38, s * 0.03, [40, 36, 32, 255]);
+  fillCircle(img, s * 0.428, s * 0.372, s * 0.01, [255, 255, 255, 255]);
+  fillCircle(img, s * 0.588, s * 0.372, s * 0.01, [255, 255, 255, 255]);
+  fillTriangle(img, s * 0.5, s * 0.43, s * 0.47, s * 0.47, s * 0.53, s * 0.47, [230, 110, 120, 255]);
+  strokeSmile(img, s * 0.5, s * 0.5, s * 0.05);
+  whisker(img, s * 0.36, s * 0.46, -1);
+  whisker(img, s * 0.64, s * 0.46, 1);
 }
 
 function drawBear(img: RgbaImage): void {
   const s = img.width;
-  fillCircle(img, s * 0.32, s * 0.22, s * 0.1, [196, 132, 74, 255]);
-  fillCircle(img, s * 0.68, s * 0.22, s * 0.1, [196, 132, 74, 255]);
-  fillEllipse(img, s * 0.5, s * 0.36, s * 0.24, s * 0.22, [214, 150, 88, 255]);
-  fillEllipse(img, s * 0.5, s * 0.7, s * 0.23, s * 0.24, [90, 150, 230, 255]);
-  fillEllipse(img, s * 0.5, s * 0.42, s * 0.1, s * 0.08, [240, 210, 170, 255]);
-  fillCircle(img, s * 0.42, s * 0.33, s * 0.028, [40, 30, 24, 255]);
-  fillCircle(img, s * 0.58, s * 0.33, s * 0.028, [40, 30, 24, 255]);
-  fillCircle(img, s * 0.5, s * 0.41, s * 0.025, [70, 40, 30, 255]);
-  strokeSmile(img, s * 0.5, s * 0.46, s * 0.055);
-  scribble(img, s * 0.43, s * 0.66, "熊");
+  fillCircle(img, s * 0.32, s * 0.24, s * 0.09, [196, 132, 74, 255]);
+  fillCircle(img, s * 0.68, s * 0.24, s * 0.09, [196, 132, 74, 255]);
+  fillCircle(img, s * 0.32, s * 0.24, s * 0.05, [232, 186, 140, 255]);
+  fillCircle(img, s * 0.68, s * 0.24, s * 0.05, [232, 186, 140, 255]);
+  fillEllipse(img, s * 0.5, s * 0.4, s * 0.23, s * 0.21, [214, 150, 88, 255]);
+  fillEllipse(img, s * 0.5, s * 0.66, s * 0.21, s * 0.2, [96, 148, 214, 255]);
+  fillEllipse(img, s * 0.5, s * 0.46, s * 0.1, s * 0.08, [240, 214, 176, 255]);
+  fillCircle(img, s * 0.42, s * 0.37, s * 0.026, [48, 34, 26, 255]);
+  fillCircle(img, s * 0.58, s * 0.37, s * 0.026, [48, 34, 26, 255]);
+  fillCircle(img, s * 0.5, s * 0.45, s * 0.022, [70, 42, 32, 255]);
+  strokeSmile(img, s * 0.5, s * 0.5, s * 0.05);
+}
+
+function inkOutline(img: RgbaImage): void {
+  const { width, height, data } = img;
+  const copy = new Uint8ClampedArray(data);
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = (y * width + x) * 4;
+      if (copy[i + 3] > 20) continue;
+      let near = false;
+      for (let dy = -2; dy <= 2 && !near; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (copy[((y + dy) * width + (x + dx)) * 4 + 3] > 80) near = true;
+        }
+      }
+      if (near) {
+        data[i] = 62;
+        data[i + 1] = 48;
+        data[i + 2] = 40;
+        data[i + 3] = 220;
+      }
+    }
+  }
 }
 
 function setPx(img: RgbaImage, x: number, y: number, rgba: number[]): void {
@@ -122,23 +156,11 @@ function sign(px: number, py: number, x1: number, y1: number, x2: number, y2: nu
 }
 
 function strokeSmile(img: RgbaImage, cx: number, cy: number, r: number): void {
-  for (let a = 0.15; a < Math.PI - 0.15; a += 0.04) {
-    const x = cx + Math.cos(a) * r;
-    const y = cy + Math.sin(a) * r * 0.7;
-    fillCircle(img, x, y, 2.2, [40, 40, 40, 255]);
+  for (let a = 0.2; a < Math.PI - 0.2; a += 0.05) {
+    fillCircle(img, cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.7, 2.1, [62, 42, 36, 255]);
   }
 }
 
-function drawStar(img: RgbaImage, cx: number, cy: number, r: number, rgba: number[]): void {
-  for (let i = 0; i < 5; i++) {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-    fillCircle(img, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.4, rgba);
-  }
-  fillCircle(img, cx, cy, 2.2, rgba);
-}
-
-function scribble(img: RgbaImage, x: number, y: number, _label: string): void {
-  for (let i = 0; i < 18; i++) {
-    fillCircle(img, x + (i % 6) * 5, y + Math.floor(i / 6) * 6, 1.6, [50, 50, 50, 220]);
-  }
+function whisker(img: RgbaImage, x: number, y: number, dir: number): void {
+  for (let i = 0; i < 10; i++) fillCircle(img, x + dir * i * 3.2, y + (i - 4) * 0.4, 1.1, [80, 60, 50, 200]);
 }

@@ -48,6 +48,9 @@ export class CutoutService {
       onProgress?.("正在压缩图片…");
       const original = await this.decodeImage(file);
       const resized = resizeLongEdge(original, MAX_EDGE);
+      if (Math.max(original.width, original.height) > MAX_EDGE) {
+        onProgress?.("已缩小到安全尺寸…");
+      }
       const jpeg = await this.encodeJpeg(resized, JPEG_QUALITY);
       onProgress?.("正在识别主体…");
       try {
