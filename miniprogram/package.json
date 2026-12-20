@@ -1,0 +1,17 @@
+{
+  "name": "miniprogram",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node ../scripts/build-miniprogram.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "three-platformize": "1.133.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "miniprogram-api-typings": "^3.12.2",
+    "typescript": "^5.7.2"
+  }
+}

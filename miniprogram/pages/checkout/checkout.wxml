@@ -1,0 +1,21 @@
+<view class="page">
+  <image class="thumb" src="{{snapshot}}" mode="aspectFit"></image>
+  <view class="card">
+    <view class="line" wx:for="{{lines}}" wx:key="label">
+      <text>{{item.label}}</text>
+      <text>{{item.amountText}}</text>
+    </view>
+  </view>
+  <view class="qty">
+    <text>数量</text>
+    <view>
+      <button size="mini" bindtap="minus">-</button>
+      <text>{{quantity}}</text>
+      <button size="mini" bindtap="plus">+</button>
+    </view>
+  </view>
+  <input class="field" value="{{contact}}" bindinput="onContact" placeholder="收货人 / 电话" />
+  <textarea class="field" value="{{address}}" bindinput="onAddress" placeholder="收货地址"></textarea>
+  <view class="line total"><text>合计</text><text>{{totalText}}</text></view>
+  <button class="pay" bindtap="pay">立即微信支付</button>
+</view>

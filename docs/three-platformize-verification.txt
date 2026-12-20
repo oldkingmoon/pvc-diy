@@ -1,0 +1,19 @@
+three-platformize version: 1.133.3
+three-platformize main: build/three.js
+three-platformize module: build/three.module.js
+published three-platformize lists three as a runtime dependency: false
+published three-platformize bundles Three via its own build (devDependency historically three@0.133.1)
+three-platformize THREE.REVISION: 133
+r133 MeshPhysicalMaterial.transmission = 1
+r133 MeshPhysicalMaterial.thickness = 0.8
+r133 MeshPhysicalMaterial.ior = 1.5
+r133 MeshPhysicalMaterial.clearcoat = 1
+r133 PMREMGenerator: function
+r133 ExtrudeGeometry: function
+r133 SRGBColorSpace present: false
+r133 sRGBEncoding: 3001
+workspace three REVISION (web-preview): 187
+Installing three@latest beside three-platformize does not change three-platformize.REVISION; the published package ships a prebuilt Three r133 bundle.
+found three@0.187.0 at node_modules/three/package.json
+three@0.187.0 has utils/build/rollup.config.js: false
+Upgrade conclusion: three-platformize@1.133.3 requires its bundled Three r133.1. Rebuilding against three@0.187 is not supported by the published package layout (modern Three no longer ships the old rollup config the platformize docs expect). Mini-program therefore uses r133 transmission/thickness/ior/clearcoat; web-preview uses modern Three with the same material parameters.
