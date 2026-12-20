@@ -30152,7 +30152,7 @@ var OrbitControls = class extends EventDispatcher {
 
 // ../packages/core/src/boardColors.ts
 var BOARD_COLORS = [
-  { id: "board-clear", code: "01", name: "\u9AD8\u900F\u900F\u660E", swatch: "#F7FBFF", color: 16777215, opacity: 0.16, roughness: 0.03, edge: 15134196, frost: 0 },
+  { id: "board-clear", code: "01", name: "\u9AD8\u900F\u900F\u660E", swatch: "#F7FBFF", color: 16777215, opacity: 0.08, roughness: 0.02, edge: 16251903, frost: 0 },
   { id: "board-frost", code: "02", name: "\u78E8\u7802\u534A\u900F", swatch: "#E8EEF2", color: 16054266, opacity: 0.42, roughness: 0.46, edge: 14016230, frost: 1 },
   { id: "board-milk", code: "03", name: "\u5976\u767D\u900F\u8FB9", swatch: "#F4EFE4", color: 16249318, opacity: 0.38, roughness: 0.22, edge: 16775406, frost: 0.35 },
   { id: "board-pink", code: "04", name: "\u6DE1\u7C89\u900F\u8FB9", swatch: "#F6D5DE", color: 16308192, opacity: 0.3, roughness: 0.08, edge: 16771311, frost: 0.1 },
@@ -30166,6 +30166,15 @@ function getBoardColor(id) {
 // ../packages/core/src/catalog.ts
 var BASE_CHARM_PRICE = 29.9;
 var CLASP_GROUPS = [
+  {
+    id: "pushgate",
+    label: "\u6309\u538B\u6263",
+    kind: "clasp",
+    items: [
+      item("clasp-pushgate-champagne", "clasp", "pushgate", "\u6309\u538B\u6263", "01", "\u9999\u69DF\u91D1\u6309\u538B\u6263", 6, "#D4B66A", { metal: "gold" }),
+      item("clasp-pushgate-silver", "clasp", "pushgate", "\u6309\u538B\u6263", "02", "\u4EAE\u94F6\u6309\u538B\u6263", 6, "#EEF2F6", { metal: "silver" })
+    ]
+  },
   {
     id: "keyring",
     label: "\u94A5\u5319\u5708",
@@ -30262,7 +30271,7 @@ var CHARM_GROUPS = [
   }
 ];
 var DEFAULT_SELECTION = {
-  claspId: "clasp-carabiner-blue",
+  claspId: "clasp-pushgate-champagne",
   lanyardId: "lanyard-none",
   charmIds: [],
   boardColorId: DEFAULT_BOARD_COLOR_ID
@@ -30874,7 +30883,7 @@ function preparePvcContours(artwork) {
   const subject = prepareSubject(artwork);
   const artMaxPx = Math.max(1, subject.width, subject.height);
   const marginPx = Math.max(10, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
-  const tabRadiusPx = Math.max(12, Math.round(marginPx * 1.15));
+  const tabRadiusPx = Math.max(7, Math.round(marginPx * 0.52));
   const pad = Math.ceil(marginPx + tabRadiusPx * 2 + 20);
   const padded = padArtwork(subject.image, pad);
   const mask = new Uint8Array(padded.width * padded.height);
@@ -30904,8 +30913,8 @@ function buildPvcCharm(THREE, artwork) {
   const artContour = prep.artContour;
   const pvcContour = prep.pvcContour;
   const marginPx = prep.marginPx;
-  const tabRadiusPx = Math.max(12, Math.round(marginPx * 1.15));
-  const holeRadiusPx = Math.max(5, Math.round(tabRadiusPx * 0.36));
+  const tabRadiusPx = Math.max(7, Math.round(marginPx * 0.52));
+  const holeRadiusPx = Math.max(3, Math.round(tabRadiusPx * 0.38));
   const artTop = topAnchor(artContour);
   const tabCx = artTop.x;
   const tabCy = Math.max(tabRadiusPx + 4, artTop.y - tabRadiusPx * 0.62);
@@ -30943,12 +30952,19 @@ function buildPvcCharm(THREE, artwork) {
     pvcContour.map((p) => new THREE.Vector3((p.x - cx) * scale, -(p.y - cy) * scale, PVC_THICKNESS / 2 + BEVEL * 0.2)),
     true
   );
+  const rimMat = new THREE.MeshBasicMaterial({ color: 16777215, transparent: true, opacity: 0.78, depthWrite: false, toneMapped: false });
   const edgeMesh = new THREE.Mesh(
     new THREE.TubeGeometry(edgeCurve, Math.max(64, pvcContour.length), 0.012, 6, true),
-    new THREE.MeshBasicMaterial({ color: 9411238, transparent: true, opacity: 0.42 })
+    rimMat
   );
   edgeMesh.name = "pvc-edge";
   edgeMesh.renderOrder = 5;
+  const backEdge = edgeMesh.clone();
+  backEdge.position.z = -(PVC_THICKNESS + BEVEL * 0.4);
+  const holeRimFront = new THREE.Mesh(new THREE.TorusGeometry(holeR, 0.012, 8, 28), rimMat);
+  holeRimFront.position.set(holeX, holeY, PVC_THICKNESS / 2 + 0.01);
+  const holeRimBack = holeRimFront.clone();
+  holeRimBack.position.z = -(PVC_THICKNESS / 2 + 0.01);
   const artTex = imageToTexture(THREE, padded);
   const artShape = contourToShape(THREE, artContour, cx, cy, scale, true);
   const artGeo = new THREE.ShapeGeometry(artShape, 28);
@@ -30989,7 +31005,7 @@ function buildPvcCharm(THREE, artwork) {
   faceMat.transmission = 0;
   const group = new THREE.Group();
   group.name = "pvc-charm";
-  group.add(pvcMesh, whiteMesh, whiteBack, printFront, printBack, edgeMesh);
+  group.add(pvcMesh, whiteMesh, whiteBack, printFront, printBack, edgeMesh, backEdge, holeRimFront, holeRimBack);
   const hangLocal = new THREE.Vector3(holeX, holeY, 0);
   const width = (b.maxX - b.minX) * scale;
   const height = (b.maxY - b.minY) * scale;
@@ -31012,7 +31028,8 @@ function buildPvcCharm(THREE, artwork) {
       printBack.material.dispose();
       whiteBack.material.dispose();
       edgeMesh.geometry.dispose();
-      edgeMesh.material.dispose();
+      holeRimFront.geometry.dispose();
+      rimMat.dispose();
     }
   };
 }
@@ -31020,31 +31037,31 @@ function createFaceMaterial(THREE) {
   return new THREE.MeshPhysicalMaterial({
     color: 16777215,
     metalness: 0,
-    roughness: 0.03,
+    roughness: 0.02,
     transmission: 0,
     thickness: PVC_THICKNESS,
     ior: 1.49,
     clearcoat: 1,
-    clearcoatRoughness: 0.02,
-    reflectivity: 0.95,
-    envMapIntensity: 1.7,
+    clearcoatRoughness: 0.01,
+    reflectivity: 1,
+    envMapIntensity: 1.8,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.08,
     depthWrite: false,
     side: THREE.DoubleSide
   });
 }
 function createSideMaterial(THREE) {
   return new THREE.MeshPhysicalMaterial({
-    color: 15134196,
-    metalness: 0.15,
-    roughness: 0.05,
+    color: 16251903,
+    metalness: 0.08,
+    roughness: 0.04,
     transmission: 0,
     clearcoat: 1,
     clearcoatRoughness: 0.03,
-    envMapIntensity: 2.3,
+    envMapIntensity: 2.4,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.52,
     side: THREE.DoubleSide
   });
 }
@@ -31058,7 +31075,7 @@ function applyBoardFinish(face, side, board) {
   face.clearcoat = board.frost > 0.5 ? 0.35 : 1;
   face.needsUpdate = true;
   side.color.setHex(board.edge);
-  side.opacity = Math.min(0.78, board.opacity + 0.28);
+  side.opacity = board.id === "board-clear" ? 0.52 : Math.min(0.78, board.opacity + 0.28);
   side.roughness = Math.max(0.05, board.roughness * 0.7);
   side.needsUpdate = true;
 }
@@ -31162,10 +31179,13 @@ function buildClasp(THREE, item2) {
   group.name = "clasp";
   let topY = 1.2;
   let bottomY = -1.2;
+  if (item2.group === "pushgate") {
+    return buildPushGateClasp(THREE, item2.metal === "gold");
+  }
   if (item2.group === "carabiner") {
     const color = platedColor(item2.metal);
     const radius = 1.05;
-    const tube = 0.16;
+    const tube = 0.13;
     const arc = Math.PI * 1.52;
     const scaleX = 0.72;
     const scaleY = 1.55;
@@ -31174,7 +31194,7 @@ function buildClasp(THREE, item2) {
     const startPt = transformArcPoint(radius, 0, scaleX, scaleY, 0);
     const endPt = transformArcPoint(radius, arc, scaleX, scaleY, 0);
     const gateLen = Math.hypot(startPt.x - endPt.x, startPt.y - endPt.y);
-    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, gateLen, 12), metalMaterial(THREE, 15002352, 0.1));
+    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, gateLen, 12), metalMaterial(THREE, 15002352, 0.1));
     gate.position.set((startPt.x + endPt.x) / 2, (startPt.y + endPt.y) / 2, 0);
     gate.rotation.z = Math.atan2(-(startPt.x - endPt.x), startPt.y - endPt.y);
     const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.28, 12), metalMaterial(THREE, 14541802, 0.1));
@@ -31191,17 +31211,17 @@ function buildClasp(THREE, item2) {
     bottomY = ringY;
   } else if (item2.group === "lobster") {
     const color = platedColor(item2.metal);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.55, 16), metalMaterial(THREE, color, 0.1));
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 1.55, 16), metalMaterial(THREE, color, 0.1));
     body.position.y = 0.55;
-    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.08, 12, 24, Math.PI * 1.25), metalMaterial(THREE, color, 0.1));
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.064, 12, 24, Math.PI * 1.25), metalMaterial(THREE, color, 0.1));
     hook.position.set(0.08, 1.42, 0);
     hook.rotation.z = -0.35;
-    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), metalMaterial(THREE, color, 0.12));
+    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.42, 0.064), metalMaterial(THREE, color, 0.12));
     trigger.position.set(0.28, 1.28, 0);
     trigger.rotation.z = -0.4;
-    const swivel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.28, 14), metalMaterial(THREE, color, 0.1));
+    const swivel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.28, 14), metalMaterial(THREE, color, 0.1));
     swivel.position.y = -0.28;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 12, 24), metalMaterial(THREE, color, 0.1));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.044, 12, 24), metalMaterial(THREE, color, 0.1));
     ring.position.y = -0.68;
     ring.rotation.x = Math.PI / 2.1;
     group.add(body, hook, trigger, swivel, ring);
@@ -31209,8 +31229,8 @@ function buildClasp(THREE, item2) {
     bottomY = -0.68;
   } else {
     const color = platedColor(item2.metal);
-    const outer = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.09, 16, 42), metalMaterial(THREE, color, 0.1));
-    const inner = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.09, 16, 42), metalMaterial(THREE, color, 0.1));
+    const outer = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.072, 16, 42), metalMaterial(THREE, color, 0.1));
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.072, 16, 42), metalMaterial(THREE, color, 0.1));
     inner.rotation.x = 0.18;
     inner.position.z = 0.04;
     group.add(outer, inner);
@@ -31222,6 +31242,77 @@ function buildClasp(THREE, item2) {
   return {
     group,
     topAnchor: new THREE.Vector3(0, topY, 0),
+    bottomAnchor: bottomRingPos.clone(),
+    sideLeftAnchor: new THREE.Vector3(-0.4, bottomY, 0),
+    sideRightAnchor: new THREE.Vector3(0.4, bottomY, 0),
+    bottomRingPos
+  };
+}
+function jewelryMetal(THREE, champagne) {
+  return new THREE.MeshPhysicalMaterial({
+    color: champagne ? 13940330 : 15659766,
+    metalness: champagne ? 0.94 : 0.95,
+    roughness: champagne ? 0.16 : 0.12,
+    envMapIntensity: 1.9
+  });
+}
+function buildPushGateClasp(THREE, champagne) {
+  const group = new THREE.Group();
+  group.name = "clasp";
+  const mat = jewelryMetal(THREE, champagne);
+  const tube = 0.052;
+  const half = 0.3;
+  const legTop = 2.15;
+  const legBot = 0.92;
+  const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(tube, tube, legTop - legBot, 14), mat);
+  leftLeg.position.set(-half, (legTop + legBot) / 2, 0);
+  const rightUpper = new THREE.Mesh(new THREE.CylinderGeometry(tube, tube, 0.42, 14), mat);
+  rightUpper.position.set(half, legTop - 0.21, 0);
+  const rightLower = new THREE.Mesh(new THREE.CylinderGeometry(tube, tube, 0.62, 14), mat);
+  rightLower.position.set(half, legBot + 0.31, 0);
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(half, tube, 14, 28, Math.PI), mat);
+  arch.position.set(0, legTop, 0);
+  const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.28, 10), mat);
+  gate.position.set(half - 0.02, (legTop + legBot) / 2 - 0.02, 0);
+  const seam = new THREE.Mesh(
+    new THREE.BoxGeometry(0.012, 0.05, 0.08),
+    new THREE.MeshStandardMaterial({ color: 3814440, roughness: 0.6 })
+  );
+  seam.position.set(half, legTop - 0.46, 0.02);
+  const base = new THREE.Mesh(chamferedHousing(THREE, 0.78, 0.26, 0.22, 0.028), mat);
+  base.position.set(0, 0.74, 0);
+  const pin = new THREE.Mesh(
+    new THREE.SphereGeometry(0.028, 10, 10),
+    new THREE.MeshStandardMaterial({ color: 2762271, roughness: 0.45, metalness: 0.4 })
+  );
+  pin.position.set(0.28, 0.68, 0.12);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 12), mat);
+  post.position.set(0, 0.5, 0);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 14), mat);
+  collar.position.set(0, 0.38, 0);
+  const split = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.032, 12, 28), mat);
+  split.position.set(0, 0.12, 0);
+  split.rotation.x = Math.PI / 2.05;
+  const loopA = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.028, 12, 24), mat);
+  loopA.scale.set(0.72, 1.35, 0.72);
+  loopA.position.set(0, -0.28, 0);
+  const loopB = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.028, 12, 24), mat);
+  loopB.scale.set(0.72, 1.35, 0.72);
+  loopB.position.set(0, -0.72, 0);
+  const rivet = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 10), mat);
+  rivet.rotation.z = Math.PI / 2;
+  rivet.position.set(0, -0.5, 0);
+  const jump = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.026, 12, 28), mat);
+  jump.scale.set(0.72, 1.15, 0.72);
+  jump.position.set(0, -1.12, 0);
+  jump.rotation.x = 0.35;
+  group.add(leftLeg, rightUpper, rightLower, arch, gate, seam, base, pin, post, collar, split, loopA, loopB, rivet, jump);
+  markShadows(group);
+  const bottomY = -1.34;
+  const bottomRingPos = new THREE.Vector3(0, bottomY, 0);
+  return {
+    group,
+    topAnchor: new THREE.Vector3(0, legTop + half + tube, 0),
     bottomAnchor: bottomRingPos.clone(),
     sideLeftAnchor: new THREE.Vector3(-0.4, bottomY, 0),
     sideRightAnchor: new THREE.Vector3(0.4, bottomY, 0),
@@ -31413,6 +31504,31 @@ function transformArcPoint(radius, theta, scaleX, scaleY, rotZ) {
     y: lx * Math.sin(rotZ) + ly * Math.cos(rotZ)
   };
 }
+function chamferedHousing(THREE, width, height, depth, chamfer) {
+  const hw = width / 2;
+  const hh = height / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + chamfer, -hh);
+  shape.lineTo(hw - chamfer, -hh);
+  shape.lineTo(hw, -hh + chamfer);
+  shape.lineTo(hw, hh - chamfer);
+  shape.lineTo(hw - chamfer, hh);
+  shape.lineTo(-hw + chamfer, hh);
+  shape.lineTo(-hw, hh - chamfer);
+  shape.lineTo(-hw, -hh + chamfer);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.04, depth - chamfer * 2),
+    bevelEnabled: true,
+    bevelThickness: chamfer,
+    bevelSize: chamfer,
+    bevelSegments: 1,
+    curveSegments: 1
+  });
+  geo.translate(0, 0, -(depth / 2 - chamfer));
+  geo.computeVertexNormals();
+  return geo;
+}
 function markShadows(root) {
   root.traverse((obj) => {
     const mesh = obj;
@@ -31470,7 +31586,7 @@ function createStudioRig(THREE, renderer, scene) {
   key.position.set(-6.5, 8.5, 7.5);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 5;
+  key.shadow.radius = 8;
   key.shadow.bias = -4e-4;
   key.shadow.camera.near = 1;
   key.shadow.camera.far = 28;
@@ -31487,13 +31603,13 @@ function createStudioRig(THREE, renderer, scene) {
   scene.add(backdrop);
   const shadowCatcher = new THREE.Mesh(
     new THREE.PlaneGeometry(22, 28),
-    new THREE.ShadowMaterial({ opacity: 0.16, transparent: true })
+    new THREE.ShadowMaterial({ opacity: 0.15, transparent: true })
   );
-  shadowCatcher.position.set(0, 0, -0.6);
+  shadowCatcher.position.set(0.18, -0.12, -0.6);
   shadowCatcher.receiveShadow = true;
   shadowCatcher.name = "shadow-catcher";
   scene.add(shadowCatcher);
-  scene.background = new THREE.Color(15790057);
+  scene.background = new THREE.Color(15658470);
   return {
     envMap,
     backdrop,
@@ -31520,14 +31636,20 @@ function buildEnvScene(THREE) {
     mesh.scale.set(...scale);
     scene.add(mesh);
   };
-  add(16777215, 12, [0, 10, 0], [16, 0.22, 16]);
-  add(16775150, 9, [-4, 6, 8], [2.4, 3.2, 0.18]);
-  add(16777215, 8, [5, 5, 7], [1.8, 2.6, 0.18]);
-  add(855826, 1, [-7, 1, 3], [0.16, 9, 12]);
-  add(1382430, 1, [7.2, 0.6, 2], [0.16, 9, 12]);
-  add(1053207, 1, [0, -8, 0], [18, 0.2, 18]);
-  add(1711394, 1, [0, 1, -9], [16, 10, 0.2]);
-  scene.background = new THREE.Color(1316636);
+  const dome = new THREE.Mesh(
+    new THREE.BoxGeometry(22, 22, 22),
+    new THREE.MeshBasicMaterial({ color: 16250610, side: THREE.BackSide })
+  );
+  scene.add(dome);
+  add(16777215, 11, [0, 10, 0], [16, 0.22, 16]);
+  add(16775924, 9, [-4, 6, 8], [2.8, 3.4, 0.18]);
+  add(16777215, 8.5, [5, 5, 7], [2.2, 2.8, 0.18]);
+  add(16777215, 6, [0, 2, 9], [8, 4, 0.16]);
+  add(9078400, 1, [-7, 1, 3], [0.18, 8, 9]);
+  add(10130828, 1, [7.2, 0.6, 2], [0.18, 8, 9]);
+  add(7301990, 1, [0, 1, -8], [10, 6, 0.16]);
+  add(15263455, 1.4, [0, -8, 0], [18, 0.2, 18]);
+  scene.background = new THREE.Color(16250610);
   return scene;
 }
 function createBackdrop(THREE) {
@@ -31538,11 +31660,10 @@ function createBackdrop(THREE) {
       const i = (y * size + x) * 4;
       const u = x / size;
       const v = y / size;
-      const radial = Math.hypot(u - 0.5, v - 0.42);
-      const light = 1 - radial * 0.22;
-      const r = 240 * light;
-      const g = 239 * light;
-      const b = 233 * light;
+      const radial = Math.min(1, Math.hypot(u - 0.5, v - 0.42) / 0.72);
+      const r = 245 + (230 - 245) * radial;
+      const g = 244 + (229 - 244) * radial;
+      const b = 238 + (221 - 238) * radial;
       data[i] = clampByte(r);
       data[i + 1] = clampByte(g);
       data[i + 2] = clampByte(b);
@@ -31552,7 +31673,7 @@ function createBackdrop(THREE) {
   const tex = new THREE.DataTexture(data, size, size);
   tex.needsUpdate = true;
   setTextureSRGB(THREE, tex);
-  const mat = new THREE.MeshBasicMaterial({ map: tex });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 48), mat);
   mesh.position.set(0, 0, -1.4);
   mesh.name = "studio-backdrop";
@@ -31598,7 +31719,7 @@ var CharmEngine = class {
     this.renderer.setPixelRatio(Math.min(opts.pixelRatio ?? 2, 2));
     this.renderer.setSize(opts.width, opts.height, false);
     configureRenderer(THREE, this.renderer);
-    this.renderer.setClearColor(15790057, 1);
+    this.renderer.setClearColor(15658470, 1);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, opts.width / Math.max(1, opts.height), 0.1, 80);
     this.camera.position.set(0, 0.2, 14);
@@ -31734,7 +31855,8 @@ var CharmEngine = class {
       this.charm.group.rotation.set(0, 0, 0);
       this.assembly.add(this.charm.group);
     }
-    const gap = connectorLength(lanyard);
+    const pushgate = claspItem.group === "pushgate";
+    const gap = pushgate && lanyard.lanyardStyle === "none" ? 0.02 : connectorLength(lanyard);
     this.clasp = buildClasp(THREE, claspItem);
     const claspY = holeY + gap - this.clasp.bottomRingPos.y;
     this.clasp.group.position.set(0, claspY, 0);
@@ -31745,7 +31867,7 @@ var CharmEngine = class {
       this.assembly.add(buildVerticalChain(THREE, claspBottom, holePos, lanyard.metal));
     } else if (lanyard.lanyardStyle === "ball") {
       this.assembly.add(buildBallChain(THREE, claspBottom, holePos));
-    } else {
+    } else if (!pushgate) {
       const ring = buildJumpRing(THREE, Math.max(0.22, gap * 0.48));
       ring.position.set(0, (claspBottom.y + holePos.y) / 2, 0);
       this.assembly.add(ring);

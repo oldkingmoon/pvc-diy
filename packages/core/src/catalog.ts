@@ -5,6 +5,15 @@ export const BASE_CHARM_PRICE = 29.9;
 
 export const CLASP_GROUPS: CatalogGroup[] = [
   {
+    id: "pushgate",
+    label: "按压扣",
+    kind: "clasp",
+    items: [
+      item("clasp-pushgate-champagne", "clasp", "pushgate", "按压扣", "01", "香槟金按压扣", 6, "#D4B66A", { metal: "gold" }),
+      item("clasp-pushgate-silver", "clasp", "pushgate", "按压扣", "02", "亮银按压扣", 6, "#EEF2F6", { metal: "silver" }),
+    ],
+  },
+  {
     id: "keyring",
     label: "钥匙圈",
     kind: "clasp",
@@ -103,7 +112,7 @@ export const CHARM_GROUPS: CatalogGroup[] = [
 ];
 
 export const DEFAULT_SELECTION: DiySelection = {
-  claspId: "clasp-carabiner-blue",
+  claspId: "clasp-pushgate-champagne",
   lanyardId: "lanyard-none",
   charmIds: [],
   boardColorId: DEFAULT_BOARD_COLOR_ID,

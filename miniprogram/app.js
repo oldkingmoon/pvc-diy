@@ -1,6 +1,6 @@
 const store = {
   selection: {
-    claspId: "clasp-carabiner-blue",
+    claspId: "clasp-pushgate-champagne",
     lanyardId: "lanyard-none",
     charmIds: [],
     boardColorId: "board-clear",

@@ -233,17 +233,17 @@ function showToast(message: string): void {
 function renderThumbs(): void {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(120, 120, false);
-  renderer.setClearColor(0xf4f1ea, 1);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.setClearColor(0xe8e2d6, 1);
+  renderer.toneMapping = THREE.NoToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xe8e2d6);
   scene.environment = createStudioEnvironment(THREE, renderer);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
   camera.position.set(0.4, 0.3, 4.2);
   camera.lookAt(0, 0, 0);
   scene.add(new THREE.HemisphereLight(0xfff8f0, 0xd8d2c8, 0.55));
-  const key = new THREE.DirectionalLight(0xfff4e6, 2.1);
+  const key = new THREE.DirectionalLight(0xfff4e6, 2.8);
   key.position.set(-2.4, 3.2, 4.2);
   const fill = new THREE.DirectionalLight(0xffffff, 0.7);
   fill.position.set(2.5, 1.2, 3);
@@ -255,7 +255,7 @@ function renderThumbs(): void {
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     obj.position.sub(center);
-    const dist = Math.max(size.x, size.y, size.z, 0.8) * 2.1;
+    const dist = Math.max(size.x, size.y, size.z, 0.8) * 1.55;
     camera.position.set(dist * 0.18, dist * 0.12, dist);
     camera.lookAt(0, 0, 0);
     renderer.render(scene, camera);

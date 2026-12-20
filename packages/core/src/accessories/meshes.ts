@@ -68,10 +68,14 @@ export function buildClasp(THREE: ThreeNS, item: CatalogItem): ClaspBuild {
   let topY = 1.2;
   let bottomY = -1.2;
 
+  if (item.group === "pushgate") {
+    return buildPushGateClasp(THREE, item.metal === "gold");
+  }
+
   if (item.group === "carabiner") {
     const color = platedColor(item.metal);
     const radius = 1.05;
-    const tube = 0.16;
+    const tube = 0.13;
     const arc = Math.PI * 1.52;
     const scaleX = 0.72;
     const scaleY = 1.55;
@@ -80,7 +84,7 @@ export function buildClasp(THREE: ThreeNS, item: CatalogItem): ClaspBuild {
     const startPt = transformArcPoint(radius, 0, scaleX, scaleY, 0);
     const endPt = transformArcPoint(radius, arc, scaleX, scaleY, 0);
     const gateLen = Math.hypot(startPt.x - endPt.x, startPt.y - endPt.y);
-    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, gateLen, 12), metalMaterial(THREE, 0xe4eaf0, 0.1));
+    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, gateLen, 12), metalMaterial(THREE, 0xe4eaf0, 0.1));
     gate.position.set((startPt.x + endPt.x) / 2, (startPt.y + endPt.y) / 2, 0);
     gate.rotation.z = Math.atan2(-(startPt.x - endPt.x), startPt.y - endPt.y);
     const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.28, 12), metalMaterial(THREE, 0xdde3ea, 0.1));
@@ -97,17 +101,17 @@ export function buildClasp(THREE: ThreeNS, item: CatalogItem): ClaspBuild {
     bottomY = ringY;
   } else if (item.group === "lobster") {
     const color = platedColor(item.metal);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.55, 16), metalMaterial(THREE, color, 0.1));
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 1.55, 16), metalMaterial(THREE, color, 0.1));
     body.position.y = 0.55;
-    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.08, 12, 24, Math.PI * 1.25), metalMaterial(THREE, color, 0.1));
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.064, 12, 24, Math.PI * 1.25), metalMaterial(THREE, color, 0.1));
     hook.position.set(0.08, 1.42, 0);
     hook.rotation.z = -0.35;
-    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), metalMaterial(THREE, color, 0.12));
+    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.42, 0.064), metalMaterial(THREE, color, 0.12));
     trigger.position.set(0.28, 1.28, 0);
     trigger.rotation.z = -0.4;
-    const swivel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.28, 14), metalMaterial(THREE, color, 0.1));
+    const swivel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.28, 14), metalMaterial(THREE, color, 0.1));
     swivel.position.y = -0.28;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 12, 24), metalMaterial(THREE, color, 0.1));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.044, 12, 24), metalMaterial(THREE, color, 0.1));
     ring.position.y = -0.68;
     ring.rotation.x = Math.PI / 2.1;
     group.add(body, hook, trigger, swivel, ring);
@@ -115,8 +119,8 @@ export function buildClasp(THREE: ThreeNS, item: CatalogItem): ClaspBuild {
     bottomY = -0.68;
   } else {
     const color = platedColor(item.metal);
-    const outer = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.09, 16, 42), metalMaterial(THREE, color, 0.1));
-    const inner = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.09, 16, 42), metalMaterial(THREE, color, 0.1));
+    const outer = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.072, 16, 42), metalMaterial(THREE, color, 0.1));
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.072, 16, 42), metalMaterial(THREE, color, 0.1));
     inner.rotation.x = 0.18;
     inner.position.z = 0.04;
     group.add(outer, inner);
@@ -129,6 +133,86 @@ export function buildClasp(THREE: ThreeNS, item: CatalogItem): ClaspBuild {
   return {
     group,
     topAnchor: new THREE.Vector3(0, topY, 0),
+    bottomAnchor: bottomRingPos.clone(),
+    sideLeftAnchor: new THREE.Vector3(-0.4, bottomY, 0),
+    sideRightAnchor: new THREE.Vector3(0.4, bottomY, 0),
+    bottomRingPos,
+  };
+}
+
+function jewelryMetal(THREE: ThreeNS, champagne: boolean): import("three").MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color: champagne ? 0xd4b66a : 0xeef2f6,
+    metalness: champagne ? 0.94 : 0.95,
+    roughness: champagne ? 0.16 : 0.12,
+    envMapIntensity: 1.9,
+  });
+}
+
+function buildPushGateClasp(THREE: ThreeNS, champagne: boolean): ClaspBuild {
+  const group = new THREE.Group();
+  group.name = "clasp";
+  const mat = jewelryMetal(THREE, champagne);
+  const tube = 0.052;
+  const half = 0.3;
+  const legTop = 2.15;
+  const legBot = 0.92;
+
+  const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(tube, tube, legTop - legBot, 14), mat);
+  leftLeg.position.set(-half, (legTop + legBot) / 2, 0);
+  const rightUpper = new THREE.Mesh(new THREE.CylinderGeometry(tube, tube, 0.42, 14), mat);
+  rightUpper.position.set(half, legTop - 0.21, 0);
+  const rightLower = new THREE.Mesh(new THREE.CylinderGeometry(tube, tube, 0.62, 14), mat);
+  rightLower.position.set(half, legBot + 0.31, 0);
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(half, tube, 14, 28, Math.PI), mat);
+  arch.position.set(0, legTop, 0);
+  const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.28, 10), mat);
+  gate.position.set(half - 0.02, (legTop + legBot) / 2 - 0.02, 0);
+  const seam = new THREE.Mesh(
+    new THREE.BoxGeometry(0.012, 0.05, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x3a3428, roughness: 0.6 }),
+  );
+  seam.position.set(half, legTop - 0.46, 0.02);
+
+  const base = new THREE.Mesh(chamferedHousing(THREE, 0.78, 0.26, 0.22, 0.028), mat);
+  base.position.set(0, 0.74, 0);
+  const pin = new THREE.Mesh(
+    new THREE.SphereGeometry(0.028, 10, 10),
+    new THREE.MeshStandardMaterial({ color: 0x2a261f, roughness: 0.45, metalness: 0.4 }),
+  );
+  pin.position.set(0.28, 0.68, 0.12);
+
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 12), mat);
+  post.position.set(0, 0.5, 0);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 14), mat);
+  collar.position.set(0, 0.38, 0);
+
+  const split = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.032, 12, 28), mat);
+  split.position.set(0, 0.12, 0);
+  split.rotation.x = Math.PI / 2.05;
+
+  const loopA = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.028, 12, 24), mat);
+  loopA.scale.set(0.72, 1.35, 0.72);
+  loopA.position.set(0, -0.28, 0);
+  const loopB = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.028, 12, 24), mat);
+  loopB.scale.set(0.72, 1.35, 0.72);
+  loopB.position.set(0, -0.72, 0);
+  const rivet = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 10), mat);
+  rivet.rotation.z = Math.PI / 2;
+  rivet.position.set(0, -0.5, 0);
+
+  const jump = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.026, 12, 28), mat);
+  jump.scale.set(0.72, 1.15, 0.72);
+  jump.position.set(0, -1.12, 0);
+  jump.rotation.x = 0.35;
+
+  group.add(leftLeg, rightUpper, rightLower, arch, gate, seam, base, pin, post, collar, split, loopA, loopB, rivet, jump);
+  markShadows(group);
+  const bottomY = -1.34;
+  const bottomRingPos = new THREE.Vector3(0, bottomY, 0);
+  return {
+    group,
+    topAnchor: new THREE.Vector3(0, legTop + half + tube, 0),
     bottomAnchor: bottomRingPos.clone(),
     sideLeftAnchor: new THREE.Vector3(-0.4, bottomY, 0),
     sideRightAnchor: new THREE.Vector3(0.4, bottomY, 0),
@@ -366,6 +450,38 @@ export function transformArcPoint(
     x: lx * Math.cos(rotZ) - ly * Math.sin(rotZ),
     y: lx * Math.sin(rotZ) + ly * Math.cos(rotZ),
   };
+}
+
+function chamferedHousing(
+  THREE: ThreeNS,
+  width: number,
+  height: number,
+  depth: number,
+  chamfer: number,
+): import("three").ExtrudeGeometry {
+  const hw = width / 2;
+  const hh = height / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + chamfer, -hh);
+  shape.lineTo(hw - chamfer, -hh);
+  shape.lineTo(hw, -hh + chamfer);
+  shape.lineTo(hw, hh - chamfer);
+  shape.lineTo(hw - chamfer, hh);
+  shape.lineTo(-hw + chamfer, hh);
+  shape.lineTo(-hw, hh - chamfer);
+  shape.lineTo(-hw, -hh + chamfer);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.04, depth - chamfer * 2),
+    bevelEnabled: true,
+    bevelThickness: chamfer,
+    bevelSize: chamfer,
+    bevelSegments: 1,
+    curveSegments: 1,
+  });
+  geo.translate(0, 0, -(depth / 2 - chamfer));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function markShadows(root: import("three").Object3D): void {

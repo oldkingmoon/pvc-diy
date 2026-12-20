@@ -81,7 +81,7 @@ export class CharmEngine {
     this.renderer.setPixelRatio(Math.min(opts.pixelRatio ?? 2, 2));
     this.renderer.setSize(opts.width, opts.height, false);
     configureRenderer(THREE, this.renderer);
-    this.renderer.setClearColor(0xf0efe9, 1);
+    this.renderer.setClearColor(0xeeede6, 1);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, opts.width / Math.max(1, opts.height), 0.1, 80);
@@ -236,7 +236,8 @@ export class CharmEngine {
       this.assembly.add(this.charm.group);
     }
 
-    const gap = connectorLength(lanyard);
+    const pushgate = claspItem.group === "pushgate";
+    const gap = pushgate && lanyard.lanyardStyle === "none" ? 0.02 : connectorLength(lanyard);
     this.clasp = buildClasp(THREE, claspItem);
     const claspY = holeY + gap - this.clasp.bottomRingPos.y;
     this.clasp.group.position.set(0, claspY, 0);
@@ -249,7 +250,7 @@ export class CharmEngine {
       this.assembly.add(buildVerticalChain(THREE, claspBottom, holePos, lanyard.metal));
     } else if (lanyard.lanyardStyle === "ball") {
       this.assembly.add(buildBallChain(THREE, claspBottom, holePos));
-    } else {
+    } else if (!pushgate) {
       const ring = buildJumpRing(THREE, Math.max(0.22, gap * 0.48));
       ring.position.set(0, (claspBottom.y + holePos.y) / 2, 0);
       this.assembly.add(ring);

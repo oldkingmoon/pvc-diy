@@ -29,7 +29,7 @@ export function createStudioRig(THREE: ThreeNS, renderer: import("three").WebGLR
   key.position.set(-6.5, 8.5, 7.5);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 5;
+  key.shadow.radius = 8;
   key.shadow.bias = -0.0004;
   key.shadow.camera.near = 1;
   key.shadow.camera.far = 28;
@@ -48,14 +48,14 @@ export function createStudioRig(THREE: ThreeNS, renderer: import("three").WebGLR
 
   const shadowCatcher = new THREE.Mesh(
     new THREE.PlaneGeometry(22, 28),
-    new THREE.ShadowMaterial({ opacity: 0.16, transparent: true }),
+    new THREE.ShadowMaterial({ opacity: 0.15, transparent: true }),
   );
-  shadowCatcher.position.set(0, 0, -0.6);
+  shadowCatcher.position.set(0.18, -0.12, -0.6);
   shadowCatcher.receiveShadow = true;
   shadowCatcher.name = "shadow-catcher";
   scene.add(shadowCatcher);
 
-  scene.background = new THREE.Color(0xf0efe9);
+  scene.background = new THREE.Color(0xeeede6);
 
   return {
     envMap,
@@ -84,14 +84,20 @@ function buildEnvScene(THREE: ThreeNS): import("three").Scene {
     mesh.scale.set(...scale);
     scene.add(mesh);
   };
-  add(0xffffff, 12, [0, 10, 0], [16, 0.22, 16]);
-  add(0xfff7ee, 9, [-4, 6, 8], [2.4, 3.2, 0.18]);
-  add(0xffffff, 8, [5, 5, 7], [1.8, 2.6, 0.18]);
-  add(0x0d0f12, 1, [-7, 1, 3], [0.16, 9, 12]);
-  add(0x15181e, 1, [7.2, 0.6, 2], [0.16, 9, 12]);
-  add(0x101217, 1, [0, -8, 0], [18, 0.2, 18]);
-  add(0x1a1d22, 1, [0, 1, -9], [16, 10, 0.2]);
-  scene.background = new THREE.Color(0x14171c);
+  const dome = new THREE.Mesh(
+    new THREE.BoxGeometry(22, 22, 22),
+    new THREE.MeshBasicMaterial({ color: 0xf7f6f2, side: THREE.BackSide }),
+  );
+  scene.add(dome);
+  add(0xffffff, 11, [0, 10, 0], [16, 0.22, 16]);
+  add(0xfffaf4, 9, [-4, 6, 8], [2.8, 3.4, 0.18]);
+  add(0xffffff, 8.5, [5, 5, 7], [2.2, 2.8, 0.18]);
+  add(0xffffff, 6, [0, 2, 9], [8, 4, 0.16]);
+  add(0x8a8680, 1, [-7, 1, 3], [0.18, 8, 9]);
+  add(0x9a958c, 1, [7.2, 0.6, 2], [0.18, 8, 9]);
+  add(0x6f6b66, 1, [0, 1, -8], [10, 6, 0.16]);
+  add(0xe8e6df, 1.4, [0, -8, 0], [18, 0.2, 18]);
+  scene.background = new THREE.Color(0xf7f6f2);
   return scene;
 }
 
@@ -103,11 +109,10 @@ function createBackdrop(THREE: ThreeNS): import("three").Mesh {
       const i = (y * size + x) * 4;
       const u = x / size;
       const v = y / size;
-      const radial = Math.hypot(u - 0.5, v - 0.42);
-      const light = 1 - radial * 0.22;
-      const r = 240 * light;
-      const g = 239 * light;
-      const b = 233 * light;
+      const radial = Math.min(1, Math.hypot(u - 0.5, v - 0.42) / 0.72);
+      const r = 245 + (230 - 245) * radial;
+      const g = 244 + (229 - 244) * radial;
+      const b = 238 + (221 - 238) * radial;
       data[i] = clampByte(r);
       data[i + 1] = clampByte(g);
       data[i + 2] = clampByte(b);
@@ -117,7 +122,7 @@ function createBackdrop(THREE: ThreeNS): import("three").Mesh {
   const tex = new THREE.DataTexture(data, size, size);
   tex.needsUpdate = true;
   setTextureSRGB(THREE, tex);
-  const mat = new THREE.MeshBasicMaterial({ map: tex });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 48), mat);
   mesh.position.set(0, 0, -1.4);
   mesh.name = "studio-backdrop";

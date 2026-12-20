@@ -44,7 +44,7 @@ export function preparePvcContours(artwork: RgbaImage): PvcContourPrep {
   const subject = prepareSubject(artwork);
   const artMaxPx = Math.max(1, subject.width, subject.height);
   const marginPx = Math.max(10, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
-  const tabRadiusPx = Math.max(12, Math.round(marginPx * 1.15));
+  const tabRadiusPx = Math.max(7, Math.round(marginPx * 0.52));
   const pad = Math.ceil(marginPx + tabRadiusPx * 2 + 20);
   const padded = padArtwork(subject.image, pad);
   const mask = new Uint8Array(padded.width * padded.height);
@@ -75,8 +75,8 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
   const artContour = prep.artContour;
   const pvcContour = prep.pvcContour;
   const marginPx = prep.marginPx;
-  const tabRadiusPx = Math.max(12, Math.round(marginPx * 1.15));
-  const holeRadiusPx = Math.max(5, Math.round(tabRadiusPx * 0.36));
+  const tabRadiusPx = Math.max(7, Math.round(marginPx * 0.52));
+  const holeRadiusPx = Math.max(3, Math.round(tabRadiusPx * 0.38));
   const artTop = topAnchor(artContour);
   const tabCx = artTop.x;
   const tabCy = Math.max(tabRadiusPx + 4, artTop.y - tabRadiusPx * 0.62);
@@ -118,12 +118,19 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
     pvcContour.map((p) => new THREE.Vector3((p.x - cx) * scale, -(p.y - cy) * scale, PVC_THICKNESS / 2 + BEVEL * 0.2)),
     true,
   );
+  const rimMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78, depthWrite: false, toneMapped: false });
   const edgeMesh = new THREE.Mesh(
     new THREE.TubeGeometry(edgeCurve, Math.max(64, pvcContour.length), 0.012, 6, true),
-    new THREE.MeshBasicMaterial({ color: 0x8f9aa6, transparent: true, opacity: 0.42 }),
+    rimMat,
   );
   edgeMesh.name = "pvc-edge";
   edgeMesh.renderOrder = 5;
+  const backEdge = edgeMesh.clone();
+  backEdge.position.z = -(PVC_THICKNESS + BEVEL * 0.4);
+  const holeRimFront = new THREE.Mesh(new THREE.TorusGeometry(holeR, 0.012, 8, 28), rimMat);
+  holeRimFront.position.set(holeX, holeY, PVC_THICKNESS / 2 + 0.01);
+  const holeRimBack = holeRimFront.clone();
+  holeRimBack.position.z = -(PVC_THICKNESS / 2 + 0.01);
 
   const artTex = imageToTexture(THREE, padded);
   const artShape = contourToShape(THREE, artContour, cx, cy, scale, true);
@@ -172,7 +179,7 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
 
   const group = new THREE.Group();
   group.name = "pvc-charm";
-  group.add(pvcMesh, whiteMesh, whiteBack, printFront, printBack, edgeMesh);
+  group.add(pvcMesh, whiteMesh, whiteBack, printFront, printBack, edgeMesh, backEdge, holeRimFront, holeRimBack);
 
   const hangLocal = new THREE.Vector3(holeX, holeY, 0);
   const width = (b.maxX - b.minX) * scale;
@@ -197,7 +204,8 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
       (printBack.material as import("three").Material).dispose();
       (whiteBack.material as import("three").Material).dispose();
       edgeMesh.geometry.dispose();
-      (edgeMesh.material as import("three").Material).dispose();
+      holeRimFront.geometry.dispose();
+      rimMat.dispose();
     },
   };
 }
@@ -206,16 +214,16 @@ export function createFaceMaterial(THREE: ThreeNS): import("three").MeshPhysical
   return new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     metalness: 0,
-    roughness: 0.03,
+    roughness: 0.02,
     transmission: 0,
     thickness: PVC_THICKNESS,
     ior: 1.49,
     clearcoat: 1,
-    clearcoatRoughness: 0.02,
-    reflectivity: 0.95,
-    envMapIntensity: 1.7,
+    clearcoatRoughness: 0.01,
+    reflectivity: 1,
+    envMapIntensity: 1.8,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.08,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -223,15 +231,15 @@ export function createFaceMaterial(THREE: ThreeNS): import("three").MeshPhysical
 
 export function createSideMaterial(THREE: ThreeNS): import("three").MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
-    color: 0xe6edf4,
-    metalness: 0.15,
-    roughness: 0.05,
+    color: 0xf7fbff,
+    metalness: 0.08,
+    roughness: 0.04,
     transmission: 0,
     clearcoat: 1,
     clearcoatRoughness: 0.03,
-    envMapIntensity: 2.3,
+    envMapIntensity: 2.4,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.52,
     side: THREE.DoubleSide,
   });
 }
@@ -250,7 +258,7 @@ export function applyBoardFinish(
   face.clearcoat = board.frost > 0.5 ? 0.35 : 1;
   face.needsUpdate = true;
   side.color.setHex(board.edge);
-  side.opacity = Math.min(0.78, board.opacity + 0.28);
+  side.opacity = board.id === "board-clear" ? 0.52 : Math.min(0.78, board.opacity + 0.28);
   side.roughness = Math.max(0.05, board.roughness * 0.7);
   side.needsUpdate = true;
 }

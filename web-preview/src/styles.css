@@ -2,7 +2,7 @@
 
 @layer tokens {
   :root {
-    --bg: #f0efe9;
+    --bg: #eeede6;
     --ink: #2c2a27;
     --muted: #7d776e;
     --line: rgba(70, 62, 52, 0.12);
@@ -115,14 +115,14 @@
 
   .cards {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     overflow-x: auto;
     min-inline-size: 0;
     padding: 4px 8px 8px;
   }
 
   .card {
-    flex: 0 0 86px;
+    flex: 0 0 84px;
     min-block-size: 92px;
     border-radius: 14px;
     background: #fff;
@@ -147,10 +147,10 @@
   }
 
   .card span {
-    font-size: 11px;
+    font-size: 10px;
     line-height: 1.2;
     white-space: nowrap;
-    max-inline-size: 80px;
+    max-inline-size: 78px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
