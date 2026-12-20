@@ -14,6 +14,7 @@ import {
   buildMiniCharm,
   buildVerticalChain,
   createDemoArtwork,
+  createStudioEnvironment,
   getItem,
 } from "@pvc-diy/core";
 import { createWebCutoutService } from "./platform";
@@ -233,14 +234,20 @@ function renderThumbs(): void {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(120, 120, false);
   renderer.setClearColor(0xf4f1ea, 1);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
+  scene.environment = createStudioEnvironment(THREE, renderer);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
   camera.position.set(0.4, 0.3, 4.2);
   camera.lookAt(0, 0, 0);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d2c8, 0.8));
-  const key = new THREE.DirectionalLight(0xffffff, 1.6);
-  key.position.set(-2, 3, 4);
-  scene.add(key);
+  scene.add(new THREE.HemisphereLight(0xfff8f0, 0xd8d2c8, 0.55));
+  const key = new THREE.DirectionalLight(0xfff4e6, 2.1);
+  key.position.set(-2.4, 3.2, 4.2);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.7);
+  fill.position.set(2.5, 1.2, 3);
+  scene.add(key, fill);
 
   const snap = (id: string, obj: THREE.Object3D) => {
     scene.add(obj);

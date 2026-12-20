@@ -265,15 +265,15 @@ export class CharmEngine {
       const slot = (i === 0 ? 0 : 1) as 0 | 1;
       const radius = miniRadius(item);
       const half = this.charm?.halfWidth ?? 2.2;
-      const braidClear = lanyard.lanyardStyle === "braid" ? 1.7 : 0;
-      const x = miniSlotX(slot, half + braidClear, radius);
-      const hangY = holeY - 0.15;
+      const braidOuter = lanyard.lanyardStyle === "braid" && slot === 0 ? half + 1.55 + radius + 0.28 : 0;
+      const x = braidOuter ? -braidOuter : miniSlotX(slot, half, radius);
+      const ringY = claspBottom.y - 3.7;
       const mini = buildMiniCharm(THREE, item);
-      mini.position.set(x, hangY - 1.15, 0.06);
-      const ring = buildJumpRing(THREE, 0.16);
-      ring.position.set(x, hangY - 0.22, 0.06);
+      mini.position.set(x, ringY - 0.95, 0.04);
+      const ring = buildJumpRing(THREE, 0.15);
+      ring.position.set(x, ringY, 0.04);
       const chainTop = claspBottom.clone();
-      const chainBot = new THREE.Vector3(x, hangY, 0.06);
+      const chainBot = new THREE.Vector3(x, ringY + 0.12, 0.04);
       const chain = buildMiniConnector(THREE, chainTop, chainBot);
       this.assembly.add(chain, ring, mini);
     });
@@ -343,17 +343,21 @@ function buildMiniConnector(
   to: import("three").Vector3,
 ): import("three").Group {
   const group = new THREE.Group();
-  const mid = new THREE.Vector3(to.x * 0.78, (from.y + to.y) * 0.52, 0.1);
-  const curve = new THREE.CatmullRomCurve3([from, mid, to]);
-  const count = Math.max(8, Math.round(curve.getLength() / 0.15));
+  const count = Math.max(7, Math.round(from.distanceTo(to) / 0.16));
+  const sag = 0.16;
   for (let i = 0; i <= count; i++) {
+    const t = i / count;
     const link = new THREE.Mesh(
-      new THREE.TorusGeometry(0.11, 0.026, 8, 16),
+      new THREE.TorusGeometry(0.1, 0.024, 8, 16),
       new THREE.MeshPhysicalMaterial({ color: 0xe4ebf2, metalness: 1, roughness: 0.1, envMapIntensity: 1.8 }),
     );
-    link.position.copy(curve.getPoint(i / count));
-    const tangent = curve.getTangent(i / count).normalize();
-    link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
+    const x = from.x + (to.x - from.x) * t;
+    const y = from.y + (to.y - from.y) * t - sag * 4 * t * (1 - t);
+    const z = from.z + (to.z - from.z) * t;
+    link.position.set(x, y, z);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y - sag * 4 * (1 - 2 * t);
+    link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, 0).normalize());
     link.rotateY((i % 2) * (Math.PI / 2));
     link.castShadow = true;
     group.add(link);

@@ -45,7 +45,7 @@ await page.click('[data-id="charm-bottle"]');
 await page.click('[data-id="charm-coffee"]');
 await page.click(".collapse");
 await page.waitForTimeout(900);
-await page.screenshot({ path: path.join(outDir, "verify-3-chain-minicharms-v5.png") });
+await page.screenshot({ path: path.join(outDir, "verify-3-chain-minicharms-v6d.png") });
 
 await page.click('[data-tab="charm"]');
 await page.click('[data-id="charm-clear"]');
@@ -55,7 +55,7 @@ await page.click('[data-tab="charm"]');
 await page.click('[data-id="charm-flower"]');
 await page.click(".collapse");
 await page.waitForTimeout(900);
-await page.screenshot({ path: path.join(outDir, "verify-4-lanyard-v5.png") });
+await page.screenshot({ path: path.join(outDir, "verify-4-lanyard-v6d.png") });
 
 await page.click('[data-tab="clasp"]');
 await page.waitForTimeout(500);
@@ -63,7 +63,7 @@ await page.evaluate(() => {
   const cards = document.querySelector("#cards");
   if (cards) cards.scrollLeft = 0;
 });
-await page.screenshot({ path: path.join(outDir, "verify-5-tray-open-v5.png") });
+await page.screenshot({ path: path.join(outDir, "verify-5-tray-open-v6d.png") });
 const aspect = await page.evaluate(() => {
   const canvas = document.querySelector("#stage");
   const rect = canvas.getBoundingClientRect();

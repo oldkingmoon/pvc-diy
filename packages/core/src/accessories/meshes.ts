@@ -58,7 +58,7 @@ export function connectorLength(item: CatalogItem): number {
 }
 
 export function miniSlotX(slot: 0 | 1, charmHalfWidth: number, miniRadius: number): number {
-  const x = charmHalfWidth + miniRadius + 0.12;
+  const x = charmHalfWidth + miniRadius * 0.55 + 0.1;
   return slot === 0 ? -x : x;
 }
 
@@ -205,20 +205,25 @@ export function buildBraidLanyard(
   const group = new THREE.Group();
   group.name = "lanyard";
   const palette = item.braidPalette ?? ["#1F5BFF", "#F4F7FF"];
-  const outerX = -(charmHalfWidth + 2.35);
-  const drop = Math.max(4.4, claspBottom.y - charmBottomY + 1.6);
+  const z = -0.08;
+  const outer = -(charmHalfWidth + 1.55);
+  const inner = -(charmHalfWidth + 0.42);
+  const bottom = Math.min(charmBottomY - 0.35, claspBottom.y - 5.6);
   const pts = [
-    claspBottom.clone(),
-    new THREE.Vector3(-0.55, claspBottom.y - 0.25, 0.06),
-    new THREE.Vector3(outerX, claspBottom.y - 1.15, 0.1),
-    new THREE.Vector3(outerX - 0.15, claspBottom.y - drop * 0.55, 0.12),
-    new THREE.Vector3(outerX + 0.1, claspBottom.y - drop, 0.08),
-    new THREE.Vector3(outerX + 0.55, claspBottom.y - drop * 0.62, 0.08),
-    new THREE.Vector3(-0.7, claspBottom.y - 0.45, 0.05),
-    claspBottom.clone(),
+    new THREE.Vector3(claspBottom.x - 0.05, claspBottom.y, z),
+    new THREE.Vector3(outer * 0.45, claspBottom.y - 0.7, z),
+    new THREE.Vector3(outer, claspBottom.y - 2.1, z),
+    new THREE.Vector3(outer - 0.05, bottom + 1.35, z),
+    new THREE.Vector3(outer + 0.35, bottom + 0.25, z),
+    new THREE.Vector3((outer + inner) * 0.5, bottom, z),
+    new THREE.Vector3(inner - 0.15, bottom + 0.35, z),
+    new THREE.Vector3(inner, bottom + 1.45, z),
+    new THREE.Vector3(inner + 0.05, claspBottom.y - 2.2, z),
+    new THREE.Vector3(-0.55, claspBottom.y - 0.55, z),
+    new THREE.Vector3(claspBottom.x - 0.05, claspBottom.y, z),
   ];
-  const curve = new THREE.CatmullRomCurve3(pts, false);
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 96, 0.16, 12, true), braidMaterial(THREE, palette));
+  const curve = new THREE.CatmullRomCurve3(pts, true, "catmullrom", 0.35);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 128, 0.15, 14, true), braidMaterial(THREE, palette));
   tube.castShadow = true;
   group.add(tube);
 
@@ -228,20 +233,41 @@ export function buildBraidLanyard(
   collar.castShadow = true;
   group.add(collar);
 
-  const tagColor = parseInt((item.tagColor ?? "#F4F1EA").replace("#", ""), 16);
-  const tag = new THREE.Mesh(
-    new THREE.BoxGeometry(0.85, 0.58, 0.04),
-    new THREE.MeshStandardMaterial({ color: tagColor, roughness: 0.72 }),
-  );
-  tag.position.set(outerX - 0.55, claspBottom.y - drop * 0.52, 0.16);
-  tag.castShadow = true;
-  const stitch = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.22, 0.05),
-    new THREE.MeshStandardMaterial({ color: 0x2f6b4a, roughness: 0.6 }),
-  );
-  stitch.position.copy(tag.position);
-  stitch.position.z += 0.01;
-  group.add(tag, stitch);
+  group.add(buildWrappedTag(THREE, curve, item.tagColor ?? "#F4F1EA", 0.22));
+  return group;
+}
+
+function buildWrappedTag(
+  THREE: ThreeNS,
+  curve: import("three").CatmullRomCurve3,
+  tagColor: string,
+  t: number,
+): import("three").Group {
+  const group = new THREE.Group();
+  const point = curve.getPoint(t);
+  const tangent = curve.getTangent(t).normalize();
+  const fabric = new THREE.MeshStandardMaterial({
+    color: parseInt(tagColor.replace("#", ""), 16),
+    roughness: 0.78,
+    metalness: 0,
+  });
+  const stitchMat = new THREE.MeshStandardMaterial({ color: 0x6d7a62, roughness: 0.7 });
+  const sleeve = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 10, 20), fabric);
+  sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
+  sleeve.position.copy(point);
+  sleeve.castShadow = true;
+
+  const outward = new THREE.Vector3(-1, -0.15, 0.2).normalize();
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.7), fabric);
+  flap.position.copy(point).addScaledVector(outward, 0.42);
+  flap.castShadow = true;
+  const stitch = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.58, 0.4), stitchMat);
+  stitch.position.copy(flap.position);
+  stitch.position.x -= 0.05;
+  const fold = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.56), fabric);
+  fold.position.copy(flap.position);
+  fold.position.y += 0.34;
+  group.add(sleeve, flap, stitch, fold);
   return group;
 }
 

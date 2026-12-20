@@ -10,14 +10,19 @@ export type StudioRig = {
   dispose: () => void;
 };
 
-export function createStudioRig(THREE: ThreeNS, renderer: import("three").WebGLRenderer, scene: import("three").Scene): StudioRig {
+export function createStudioEnvironment(THREE: ThreeNS, renderer: import("three").WebGLRenderer): import("three").Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader?.();
   const envScene = buildEnvScene(THREE);
   const envMap = pmrem.fromScene(envScene, 0.04).texture;
-  scene.environment = envMap;
   pmrem.dispose();
   disposeObject(envScene);
+  return envMap;
+}
+
+export function createStudioRig(THREE: ThreeNS, renderer: import("three").WebGLRenderer, scene: import("three").Scene): StudioRig {
+  const envMap = createStudioEnvironment(THREE, renderer);
+  scene.environment = envMap;
 
   const hemi = new THREE.HemisphereLight(0xfff8f0, 0xd8d2c8, 0.42);
   const key = new THREE.DirectionalLight(0xfff4e6, 2.15);

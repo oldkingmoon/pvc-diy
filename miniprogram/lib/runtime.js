@@ -31154,7 +31154,7 @@ function connectorLength(item2) {
   return JUMP_RING_RADIUS * 2.05;
 }
 function miniSlotX(slot, charmHalfWidth, miniRadius2) {
-  const x = charmHalfWidth + miniRadius2 + 0.12;
+  const x = charmHalfWidth + miniRadius2 * 0.55 + 0.1;
   return slot === 0 ? -x : x;
 }
 function buildClasp(THREE, item2) {
@@ -31279,20 +31279,25 @@ function buildBraidLanyard(THREE, item2, claspBottom, charmHalfWidth, charmBotto
   const group = new THREE.Group();
   group.name = "lanyard";
   const palette = item2.braidPalette ?? ["#1F5BFF", "#F4F7FF"];
-  const outerX = -(charmHalfWidth + 2.35);
-  const drop = Math.max(4.4, claspBottom.y - charmBottomY + 1.6);
+  const z = -0.08;
+  const outer = -(charmHalfWidth + 1.55);
+  const inner = -(charmHalfWidth + 0.42);
+  const bottom = Math.min(charmBottomY - 0.35, claspBottom.y - 5.6);
   const pts = [
-    claspBottom.clone(),
-    new THREE.Vector3(-0.55, claspBottom.y - 0.25, 0.06),
-    new THREE.Vector3(outerX, claspBottom.y - 1.15, 0.1),
-    new THREE.Vector3(outerX - 0.15, claspBottom.y - drop * 0.55, 0.12),
-    new THREE.Vector3(outerX + 0.1, claspBottom.y - drop, 0.08),
-    new THREE.Vector3(outerX + 0.55, claspBottom.y - drop * 0.62, 0.08),
-    new THREE.Vector3(-0.7, claspBottom.y - 0.45, 0.05),
-    claspBottom.clone()
+    new THREE.Vector3(claspBottom.x - 0.05, claspBottom.y, z),
+    new THREE.Vector3(outer * 0.45, claspBottom.y - 0.7, z),
+    new THREE.Vector3(outer, claspBottom.y - 2.1, z),
+    new THREE.Vector3(outer - 0.05, bottom + 1.35, z),
+    new THREE.Vector3(outer + 0.35, bottom + 0.25, z),
+    new THREE.Vector3((outer + inner) * 0.5, bottom, z),
+    new THREE.Vector3(inner - 0.15, bottom + 0.35, z),
+    new THREE.Vector3(inner, bottom + 1.45, z),
+    new THREE.Vector3(inner + 0.05, claspBottom.y - 2.2, z),
+    new THREE.Vector3(-0.55, claspBottom.y - 0.55, z),
+    new THREE.Vector3(claspBottom.x - 0.05, claspBottom.y, z)
   ];
-  const curve = new THREE.CatmullRomCurve3(pts, false);
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 96, 0.16, 12, true), braidMaterial(THREE, palette));
+  const curve = new THREE.CatmullRomCurve3(pts, true, "catmullrom", 0.35);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 128, 0.15, 14, true), braidMaterial(THREE, palette));
   tube.castShadow = true;
   group.add(tube);
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.28, 14), metalMaterial(THREE, 13620958, 0.18));
@@ -31300,20 +31305,34 @@ function buildBraidLanyard(THREE, item2, claspBottom, charmHalfWidth, charmBotto
   collar.position.y -= 0.08;
   collar.castShadow = true;
   group.add(collar);
-  const tagColor = parseInt((item2.tagColor ?? "#F4F1EA").replace("#", ""), 16);
-  const tag = new THREE.Mesh(
-    new THREE.BoxGeometry(0.85, 0.58, 0.04),
-    new THREE.MeshStandardMaterial({ color: tagColor, roughness: 0.72 })
-  );
-  tag.position.set(outerX - 0.55, claspBottom.y - drop * 0.52, 0.16);
-  tag.castShadow = true;
-  const stitch = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.22, 0.05),
-    new THREE.MeshStandardMaterial({ color: 3107658, roughness: 0.6 })
-  );
-  stitch.position.copy(tag.position);
-  stitch.position.z += 0.01;
-  group.add(tag, stitch);
+  group.add(buildWrappedTag(THREE, curve, item2.tagColor ?? "#F4F1EA", 0.22));
+  return group;
+}
+function buildWrappedTag(THREE, curve, tagColor, t) {
+  const group = new THREE.Group();
+  const point = curve.getPoint(t);
+  const tangent = curve.getTangent(t).normalize();
+  const fabric = new THREE.MeshStandardMaterial({
+    color: parseInt(tagColor.replace("#", ""), 16),
+    roughness: 0.78,
+    metalness: 0
+  });
+  const stitchMat = new THREE.MeshStandardMaterial({ color: 7174754, roughness: 0.7 });
+  const sleeve = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 10, 20), fabric);
+  sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
+  sleeve.position.copy(point);
+  sleeve.castShadow = true;
+  const outward = new THREE.Vector3(-1, -0.15, 0.2).normalize();
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.7), fabric);
+  flap.position.copy(point).addScaledVector(outward, 0.42);
+  flap.castShadow = true;
+  const stitch = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.58, 0.4), stitchMat);
+  stitch.position.copy(flap.position);
+  stitch.position.x -= 0.05;
+  const fold = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.56), fabric);
+  fold.position.copy(flap.position);
+  fold.position.y += 0.34;
+  group.add(sleeve, flap, stitch, fold);
   return group;
 }
 function buildMiniCharm(THREE, item2) {
@@ -31434,14 +31453,18 @@ function hex(value) {
 }
 
 // ../packages/core/src/lighting/studio.ts
-function createStudioRig(THREE, renderer, scene) {
+function createStudioEnvironment(THREE, renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader?.();
   const envScene = buildEnvScene(THREE);
   const envMap = pmrem.fromScene(envScene, 0.04).texture;
-  scene.environment = envMap;
   pmrem.dispose();
   disposeObject(envScene);
+  return envMap;
+}
+function createStudioRig(THREE, renderer, scene) {
+  const envMap = createStudioEnvironment(THREE, renderer);
+  scene.environment = envMap;
   const hemi = new THREE.HemisphereLight(16775408, 14209736, 0.42);
   const key = new THREE.DirectionalLight(16774374, 2.15);
   key.position.set(-6.5, 8.5, 7.5);
@@ -31736,15 +31759,15 @@ var CharmEngine = class {
       const slot = i === 0 ? 0 : 1;
       const radius = miniRadius(item2);
       const half = this.charm?.halfWidth ?? 2.2;
-      const braidClear = lanyard.lanyardStyle === "braid" ? 1.7 : 0;
-      const x = miniSlotX(slot, half + braidClear, radius);
-      const hangY = holeY - 0.15;
+      const braidOuter = lanyard.lanyardStyle === "braid" && slot === 0 ? half + 1.55 + radius + 0.28 : 0;
+      const x = braidOuter ? -braidOuter : miniSlotX(slot, half, radius);
+      const ringY = claspBottom.y - 3.7;
       const mini = buildMiniCharm(THREE, item2);
-      mini.position.set(x, hangY - 1.15, 0.06);
-      const ring = buildJumpRing(THREE, 0.16);
-      ring.position.set(x, hangY - 0.22, 0.06);
+      mini.position.set(x, ringY - 0.95, 0.04);
+      const ring = buildJumpRing(THREE, 0.15);
+      ring.position.set(x, ringY, 0.04);
       const chainTop = claspBottom.clone();
-      const chainBot = new THREE.Vector3(x, hangY, 0.06);
+      const chainBot = new THREE.Vector3(x, ringY + 0.12, 0.04);
       const chain = buildMiniConnector(THREE, chainTop, chainBot);
       this.assembly.add(chain, ring, mini);
     });
@@ -31804,17 +31827,21 @@ var CharmEngine = class {
 };
 function buildMiniConnector(THREE, from, to) {
   const group = new THREE.Group();
-  const mid = new THREE.Vector3(to.x * 0.78, (from.y + to.y) * 0.52, 0.1);
-  const curve = new THREE.CatmullRomCurve3([from, mid, to]);
-  const count = Math.max(8, Math.round(curve.getLength() / 0.15));
+  const count = Math.max(7, Math.round(from.distanceTo(to) / 0.16));
+  const sag = 0.16;
   for (let i = 0; i <= count; i++) {
+    const t = i / count;
     const link = new THREE.Mesh(
-      new THREE.TorusGeometry(0.11, 0.026, 8, 16),
+      new THREE.TorusGeometry(0.1, 0.024, 8, 16),
       new THREE.MeshPhysicalMaterial({ color: 15002610, metalness: 1, roughness: 0.1, envMapIntensity: 1.8 })
     );
-    link.position.copy(curve.getPoint(i / count));
-    const tangent = curve.getTangent(i / count).normalize();
-    link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
+    const x = from.x + (to.x - from.x) * t;
+    const y = from.y + (to.y - from.y) * t - sag * 4 * t * (1 - t);
+    const z = from.z + (to.z - from.z) * t;
+    link.position.set(x, y, z);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y - sag * 4 * (1 - 2 * t);
+    link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, 0).normalize());
     link.rotateY(i % 2 * (Math.PI / 2));
     link.castShadow = true;
     group.add(link);
