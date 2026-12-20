@@ -10,7 +10,7 @@
       bindtouchcancel="onTouchEnd"
     ></canvas>
     <view class="rail">
-      <view class="tab tab-upload" bindtap="onUpload">{{uploaded ? '换图' : '传图'}}</view>
+      <view class="tab tab-upload {{tab==='upload' ? 'on' : ''}}" bindtap="onTab" data-tab="upload">{{uploaded ? '换图' : '传图'}}</view>
       <view class="tab tab-clasp {{tab==='clasp' ? 'on' : ''}}" bindtap="onTab" data-tab="clasp">扣件</view>
       <view class="tab tab-lanyard {{tab==='lanyard' ? 'on' : ''}}" bindtap="onTab" data-tab="lanyard">挂绳</view>
       <view class="tab tab-charm {{tab==='charm' ? 'on' : ''}}" bindtap="onTab" data-tab="charm">
@@ -21,7 +21,7 @@
     <view class="pay" bindtap="goCheckout">{{priceText}} 支付</view>
     <view class="toast" wx:if="{{toast}}">{{toast}}</view>
   </view>
-  <view class="tray" wx:if="{{tab && tab!=='upload'}}">
+  <view class="tray" wx:if="{{tab}}">
     <view class="tray-head">
       <scroll-view scroll-x class="pills">
         <view

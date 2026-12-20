@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import {
+  BOARD_COLORS,
   CHARM_GROUPS,
   CharmEngine,
   DEFAULT_SELECTION,
@@ -16,7 +17,7 @@ import {
 } from "@pvc-diy/core";
 import { createWebCutoutService } from "./platform";
 
-type Tab = "clasp" | "lanyard" | "charm" | null;
+type Tab = "upload" | "clasp" | "lanyard" | "charm" | null;
 type Screen = "diy" | "checkout" | "order";
 
 const state = {
@@ -24,6 +25,7 @@ const state = {
   tab: null as Tab,
   groupId: "",
   selection: { ...DEFAULT_SELECTION, charmIds: [] as string[] },
+  uploadPane: "photo" as "photo" | "board",
   quantity: 1,
   uploaded: false,
   toast: "",
@@ -55,15 +57,6 @@ app.innerHTML = `
           <button class="collapse" type="button">收起</button>
         </div>
         <div class="cards" id="cards"></div>
-      </div>
-      <div class="sheet" id="sheet">
-        <div class="sheet-panel">
-          <button type="button" data-demo="upload">从相册上传照片</button>
-          <button type="button" data-demo="dog">示例小狗</button>
-          <button type="button" data-demo="cat">示例小猫</button>
-          <button type="button" data-demo="bear">示例小熊</button>
-          <button type="button" data-demo="close">取消</button>
-        </div>
       </div>
       <input class="hidden-file" id="file" type="file" accept="image/*" />
     </section>
@@ -156,13 +149,10 @@ document.querySelector(".rail")!.addEventListener("click", (ev) => {
   const btn = (ev.target as HTMLElement).closest("button");
   if (!btn) return;
   const tab = btn.dataset.tab;
-  if (tab === "upload") {
-    document.querySelector("#sheet")!.classList.add("is-on");
-    return;
-  }
-  if (tab === "clasp" || tab === "lanyard" || tab === "charm") {
+  if (tab === "upload" || tab === "clasp" || tab === "lanyard" || tab === "charm") {
     state.tab = state.tab === tab ? null : tab;
-    if (state.tab) {
+    if (state.tab === "upload") state.uploadPane = "photo";
+    if (state.tab && state.tab !== "upload") {
       const groups = groupsForTab(state.tab);
       state.groupId = groups[0].id;
     }
@@ -179,14 +169,37 @@ document.querySelector(".collapse")!.addEventListener("click", () => {
 
 document.querySelector("#pills")!.addEventListener("click", (ev) => {
   const btn = (ev.target as HTMLElement).closest("button");
-  if (!btn?.dataset.group) return;
+  if (!btn) return;
+  if (btn.dataset.pane === "photo" || btn.dataset.pane === "board") {
+    state.uploadPane = btn.dataset.pane;
+    renderTray();
+    return;
+  }
+  if (!btn.dataset.group) return;
   state.groupId = btn.dataset.group;
   renderTray();
 });
 
 document.querySelector("#cards")!.addEventListener("click", (ev) => {
   const btn = (ev.target as HTMLElement).closest("button");
-  if (!btn?.dataset.id || !state.tab) return;
+  if (!btn || !state.tab) return;
+  if (btn.dataset.demo === "upload") {
+    fileInput.click();
+    return;
+  }
+  if (btn.dataset.demo === "dog" || btn.dataset.demo === "cat" || btn.dataset.demo === "bear") {
+    engine.setArtwork(createDemoArtwork(btn.dataset.demo));
+    state.uploaded = true;
+    renderRail();
+    return;
+  }
+  if (btn.dataset.board) {
+    state.selection.boardColorId = btn.dataset.board;
+    engine.setBoardColor(btn.dataset.board);
+    renderTray();
+    return;
+  }
+  if (!btn.dataset.id || state.tab === "upload") return;
   applyItem(state.tab, btn.dataset.id);
 });
 
@@ -216,19 +229,6 @@ document.querySelector("#pay-now")!.addEventListener("click", () => {
 
 document.querySelectorAll("[data-go]").forEach((el) => {
   el.addEventListener("click", () => go((el as HTMLElement).dataset.go as Screen));
-});
-
-document.querySelector("#sheet")!.addEventListener("click", async (ev) => {
-  const btn = (ev.target as HTMLElement).closest("button");
-  if (!btn) return;
-  const action = btn.dataset.demo;
-  document.querySelector("#sheet")!.classList.remove("is-on");
-  if (action === "upload") fileInput.click();
-  if (action === "dog" || action === "cat" || action === "bear") {
-    engine.setArtwork(createDemoArtwork(action));
-    state.uploaded = true;
-    renderRail();
-  }
 });
 
 fileInput.addEventListener("change", async () => {
@@ -285,13 +285,36 @@ function renderTray(): void {
   const tray = document.querySelector("#tray")!;
   tray.classList.toggle("is-open", Boolean(state.tab));
   if (!state.tab) return;
-  const groups = groupsForTab(state.tab);
   const pills = document.querySelector("#pills")!;
+  const cards = document.querySelector("#cards")!;
+  if (state.tab === "upload") {
+    pills.innerHTML = `
+      <button class="pill${state.uploadPane === "photo" ? " is-active" : ""}" data-pane="photo" type="button">${state.uploaded ? "换图" : "传图"}</button>
+      <button class="pill${state.uploadPane === "board" ? " is-active" : ""}" data-pane="board" type="button">板材颜色</button>
+    `;
+    if (state.uploadPane === "photo") {
+      cards.innerHTML = `
+        <button class="card" data-demo="upload" type="button"><span class="code">+</span><span class="swatch" style="background:#3ecf8e"></span><span>相册上传</span></button>
+        <button class="card" data-demo="dog" type="button"><span class="code">01</span><span class="swatch" style="background:#e84040"></span><span>示例小狗</span></button>
+        <button class="card" data-demo="cat" type="button"><span class="code">02</span><span class="swatch" style="background:#ffba5c"></span><span>示例小猫</span></button>
+        <button class="card" data-demo="bear" type="button"><span class="code">03</span><span class="swatch" style="background:#d69658"></span><span>示例小熊</span></button>
+      `;
+    } else {
+      cards.innerHTML = BOARD_COLORS.map(
+        (c) => `<button class="card${state.selection.boardColorId === c.id ? " is-selected" : ""}" data-board="${c.id}" type="button">
+          <span class="code">${c.code}</span>
+          <span class="swatch glass" style="background:${c.swatch}"></span>
+          <span>${c.name}</span>
+        </button>`,
+      ).join("");
+    }
+    return;
+  }
+  const groups = groupsForTab(state.tab);
   pills.innerHTML = groups
     .map((g) => `<button class="pill${g.id === state.groupId ? " is-active" : ""}" data-group="${g.id}" type="button">${g.label}</button>`)
     .join("");
   const group = groups.find((g) => g.id === state.groupId) ?? groups[0];
-  const cards = document.querySelector("#cards")!;
   cards.innerHTML = group.items.map((item) => cardHtml(item, group, state.selection)).join("");
 }
 

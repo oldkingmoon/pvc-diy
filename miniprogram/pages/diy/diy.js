@@ -87,7 +87,8 @@ Page({
     const tab = e.currentTarget.dataset.tab;
     const next = this.data.tab === tab ? "" : tab;
     this.setData({ tab: next });
-    if (next) {
+    if (next === "upload") this.setData({ groupId: "photo" });
+    else if (next) {
       const groups = runtime.groupsForTab(next);
       this.setData({ groupId: groups[0].id });
     }
@@ -107,8 +108,28 @@ Page({
   onCard(e) {
     const id = e.currentTarget.dataset.id;
     const tab = this.data.tab;
-    const item = runtime.getItem(id);
     const sel = app.globalData.selection;
+    if (tab === "upload") {
+      if (this.data.groupId === "board") {
+        sel.boardColorId = id;
+        if (this.engine) this.engine.setBoardColor(id);
+        this.syncUi();
+        return;
+      }
+      if (id === "upload-photo") {
+        this.onUpload();
+        return;
+      }
+      if (id === "demo-dog" || id === "demo-cat" || id === "demo-bear") {
+        const art = runtime.createDemoArtwork(id.replace("demo-", ""));
+        app.globalData.artwork = art;
+        app.globalData.uploaded = true;
+        if (this.engine) this.engine.setArtwork(art);
+        this.syncUi();
+        return;
+      }
+    }
+    const item = runtime.getItem(id);
     if (tab === "clasp") sel.claspId = id;
     if (tab === "lanyard") sel.lanyardId = id;
     if (tab === "charm") {
@@ -178,7 +199,28 @@ Page({
     const tab = this.data.tab;
     let groups = [];
     let cards = [];
-    if (tab) {
+    if (tab === "upload") {
+      groups = [
+        { id: "photo", label: app.globalData.uploaded ? "换图" : "传图" },
+        { id: "board", label: "板材颜色" },
+      ];
+      if (this.data.groupId === "board") {
+        cards = runtime.BOARD_COLORS.map((c) => ({
+          id: c.id,
+          code: c.code,
+          name: c.name,
+          swatch: c.swatch,
+          selected: sel.boardColorId === c.id,
+        }));
+      } else {
+        cards = [
+          { id: "upload-photo", code: "+", name: "相册上传", swatch: "#3ecf8e", selected: false },
+          { id: "demo-dog", code: "01", name: "示例小狗", swatch: "#e84040", selected: false },
+          { id: "demo-cat", code: "02", name: "示例小猫", swatch: "#ffba5c", selected: false },
+          { id: "demo-bear", code: "03", name: "示例小熊", swatch: "#d69658", selected: false },
+        ];
+      }
+    } else if (tab) {
       groups = runtime.groupsForTab(tab);
       const group = groups.find((g) => g.id === this.data.groupId) || groups[0];
       cards = group.items.map((item) => ({

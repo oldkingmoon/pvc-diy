@@ -1,3 +1,4 @@
+import { getBoardColor } from "../boardColors";
 import { computePrice, getItem } from "../catalog";
 import { rgbaToPngDataUrl } from "../cutout/CutoutService";
 import { boundsOf, traceOuterContour } from "../geometry/contour";
@@ -6,7 +7,7 @@ import type { DiySelection, FactoryPackage, RgbaImage } from "../types";
 import { makeCanvas } from "../compat/threeCompat";
 
 const DPI = 300;
-const PRINT_INCH = 2.4;
+const PRINT_INCH = 5 / 2.54;
 
 export function buildFactoryPackage(artwork: RgbaImage, selection: DiySelection, charm?: PvcCharmBuild | null): FactoryPackage {
   const print = renderPrintPng(artwork);
@@ -19,9 +20,10 @@ export function buildFactoryPackage(artwork: RgbaImage, selection: DiySelection,
     spec: "PVC charm factory package V1",
     dpi: DPI,
     units: "mm",
-    sizeMm: Math.round(PRINT_INCH * 25.4),
-    thicknessMm: 3,
+    sizeMm: 50,
+    thicknessMm: 3.5,
     selection: {
+      boardColor: getBoardColor(selection.boardColorId),
       clasp: describe(selection.claspId),
       lanyard: describe(selection.lanyardId),
       minis: selection.charmIds.map(describe),

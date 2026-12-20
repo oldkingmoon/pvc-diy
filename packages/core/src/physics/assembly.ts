@@ -5,239 +5,297 @@ export type Particle = {
   px: number;
   py: number;
   pz: number;
-  mass: number;
   pinned: boolean;
 };
 
-export type MiniBody = {
+export type StrandKind = "main" | "lanyard" | "mini";
+
+export type Strand = {
   id: string;
-  x: number;
-  y: number;
-  z: number;
-  px: number;
-  py: number;
-  pz: number;
+  kind: StrandKind;
+  particles: Particle[];
+  rest: number;
   radius: number;
+  loop: boolean;
 };
 
-export type AssemblyConfig = {
-  linkCount: number;
-  restLength: number;
-  charmHangY: number;
-};
+export type DragTarget = { strandId: string; index: number } | { strandId: "hub"; index: 0 };
 
 export class CharmPhysics {
   anchor: Particle;
-  particles: Particle[] = [];
-  minis: MiniBody[] = [];
+  clasp: Particle;
+  hub: Particle;
+  main: Strand;
+  lanyard: Strand | null = null;
+  minis: Strand[] = [];
   charmAngle = 0;
   charmAngVel = 0;
   twist = 0;
   twistVel = 0;
   dragging = false;
-  dragIndex = -1;
-  gravity = -9.4;
-  damping = 0.985;
-  angularDamping = 0.978;
-  rest: AssemblyConfig;
+  drag: DragTarget | null = null;
+  gravity = -980;
+  damping = 0.978;
+  charmHeight = 5;
 
-  constructor(config?: Partial<AssemblyConfig>) {
-    this.rest = { linkCount: 7, restLength: 0.11, charmHangY: -0.92, ...config };
-    this.anchor = particle(0, 1.62, 0, true);
-    this.rebuild(this.rest.linkCount, this.rest.restLength);
+  constructor() {
+    this.anchor = particle(0, 9.4, 0, true);
+    this.clasp = particle(0, 7.6, 0, false);
+    this.hub = particle(0, 6.2, 0, false);
+    this.main = makeStrand("main", "main", this.hub, 3, 0.62, 2.4, 0, 0.1, false);
   }
 
-  rebuild(linkCount: number, restLength: number): void {
-    this.rest.linkCount = linkCount;
-    this.rest.restLength = restLength;
-    this.particles = [this.anchor];
-    for (let i = 1; i <= linkCount; i++) {
-      this.particles.push(particle(0, this.anchor.y - i * restLength, 0, false));
+  configure(opts: {
+    lanyardStyle?: string;
+    chainLength?: string;
+    miniIds: string[];
+    miniSizes: number[];
+    charmHeight: number;
+  }): void {
+    this.charmHeight = opts.charmHeight;
+    this.main = makeStrand("main", "main", this.hub, 2, 0.48, 2.5, 0, 0.02, false);
+    if (!opts.lanyardStyle || opts.lanyardStyle === "none") {
+      this.lanyard = null;
+    } else if (opts.lanyardStyle === "braid") {
+      this.lanyard = makeLoop("lanyard", this.hub, 3.3, 0.55);
+    } else {
+      const links = opts.chainLength === "long" ? 8 : 5;
+      const rest = opts.chainLength === "long" ? 0.72 : 0.64;
+      this.lanyard = makeStrand("lanyard", "lanyard", this.hub, links, rest, 0.7, 3.4, -0.45, false);
     }
-    this.charmAngle = 0;
-    this.charmAngVel = 0;
-    this.twist = 0;
-    this.twistVel = 0;
-  }
-
-  setMinis(ids: string[]): void {
-    const keep = new Map(this.minis.map((m) => [m.id, m]));
-    this.minis = ids.map((id, i) => {
+    const keep = new Map(this.minis.map((s) => [s.id, s]));
+    this.minis = opts.miniIds.map((id, i) => {
       const prev = keep.get(id);
       if (prev) return prev;
-      const spread = (i - (ids.length - 1) / 2) * 0.22;
-      return {
-        id,
-        x: spread,
-        y: this.charmBottomY() - 0.34,
-        z: 0.04 * (i % 2 === 0 ? 1 : -1),
-        px: spread,
-        py: this.charmBottomY() - 0.22,
-        pz: 0,
-        radius: 0.09,
-      };
+      const side = i % 2 === 0 ? -1 : 1;
+      const rank = Math.floor(i / 2) + 1;
+      const x = side * (2.55 + rank * 0.7);
+      const z = side * 0.35 + (i % 3) * 0.12;
+      const size = opts.miniSizes[i] ?? 3;
+      const links = size >= 5.5 ? 4 : 3;
+      return makeStrand(id, "mini", this.hub, links, 0.55 + i * 0.08, size * 0.42, x, z, false);
     });
   }
 
   impulse(strength = 1): void {
-    const last = this.particles[this.particles.length - 1];
-    last.px -= 0.045 * strength;
-    last.py += 0.01 * strength;
-    this.charmAngVel += 1.8 * strength;
-    this.twistVel += 1.1 * strength;
-    for (const mini of this.minis) {
-      mini.px -= 0.03 * strength * (Math.random() * 0.6 + 0.7);
-      mini.pz += 0.02 * strength;
-    }
+    const kick = (p: Particle, s: number) => {
+      p.px -= 0.18 * s * strength;
+      p.pz += 0.06 * s * strength;
+    };
+    kick(this.hub, 0.6);
+    kick(this.main.particles[this.main.particles.length - 1], 1);
+    this.charmAngVel += 2.4 * strength;
+    this.twistVel += 1.4 * strength;
+    if (this.lanyard) kick(this.lanyard.particles[Math.floor(this.lanyard.particles.length / 2)], 1.1);
+    for (const mini of this.minis) kick(mini.particles[mini.particles.length - 1], 1.2);
   }
 
-  beginDrag(index: number): void {
+  beginDrag(target: DragTarget): void {
     this.dragging = true;
-    this.dragIndex = index;
+    this.drag = target;
   }
 
   dragTo(x: number, y: number, z: number): void {
-    if (!this.dragging) return;
-    const p = this.particles[Math.max(1, Math.min(this.particles.length - 1, this.dragIndex))];
+    if (!this.dragging || !this.drag) return;
+    const p = this.resolve(this.drag);
+    if (!p || p.pinned) return;
     p.x = x;
     p.y = y;
     p.z = z;
     p.px = x;
     p.py = y;
     p.pz = z;
-    this.charmAngVel += (x - p.px) * 0.8;
   }
 
   endDrag(): void {
     this.dragging = false;
-    this.dragIndex = -1;
+    this.drag = null;
   }
 
   step(dt: number): void {
     const h = Math.min(0.033, Math.max(0.008, dt));
-    this.integrate(h);
-    for (let k = 0; k < 8; k++) this.constrain();
+    this.integrateParticle(this.clasp, h);
+    this.integrateParticle(this.hub, h);
+    this.integrateStrand(this.main, h);
+    if (this.lanyard) this.integrateStrand(this.lanyard, h);
+    for (const mini of this.minis) this.integrateStrand(mini, h);
+    for (let k = 0; k < 14; k++) this.constrain();
+    this.collide();
+    this.hub.x += (0 - this.hub.x) * 0.1;
+    this.clasp.x += (0 - this.clasp.x) * 0.03;
     this.integrateCharm(h);
-    this.integrateMinis(h);
   }
 
   charmAttach(): Particle {
-    return this.particles[this.particles.length - 1];
+    return this.main.particles[this.main.particles.length - 1];
   }
 
-  charmCenter(): { x: number; y: number; z: number } {
-    const a = this.charmAttach();
-    return {
-      x: a.x + Math.sin(this.charmAngle) * 0.02,
-      y: a.y + this.rest.charmHangY * 0.5,
-      z: a.z,
+  allDragParticles(): { target: DragTarget; particle: Particle }[] {
+    const out: { target: DragTarget; particle: Particle }[] = [
+      { target: { strandId: "hub", index: 0 }, particle: this.hub },
+    ];
+    const add = (strand: Strand) => {
+      strand.particles.forEach((particle, index) => out.push({ target: { strandId: strand.id, index }, particle }));
     };
+    add(this.main);
+    if (this.lanyard) add(this.lanyard);
+    for (const mini of this.minis) add(mini);
+    return out;
   }
 
-  charmBottomY(): number {
-    return this.charmAttach().y + this.rest.charmHangY;
+  private resolve(target: DragTarget): Particle | null {
+    if (target.strandId === "hub") return this.hub;
+    const strand = this.findStrand(target.strandId);
+    return strand?.particles[target.index] ?? null;
   }
 
-  private integrate(dt: number): void {
-    for (const p of this.particles) {
-      if (p.pinned) continue;
-      if (this.dragging && this.particles[this.dragIndex] === p) continue;
-      const vx = (p.x - p.px) * this.damping;
-      const vy = (p.y - p.py) * this.damping;
-      const vz = (p.z - p.pz) * this.damping;
-      p.px = p.x;
-      p.py = p.y;
-      p.pz = p.z;
-      p.x += vx;
-      p.y += vy + this.gravity * dt * dt;
-      p.z += vz * 0.98;
-    }
+  private findStrand(id: string): Strand | null {
+    if (id === "main") return this.main;
+    if (id === "lanyard") return this.lanyard;
+    return this.minis.find((s) => s.id === id) ?? null;
+  }
+
+  private integrateParticle(p: Particle, dt: number): void {
+    if (p.pinned) return;
+    if (this.dragging && this.drag && this.resolve(this.drag) === p) return;
+    const vx = (p.x - p.px) * this.damping;
+    const vy = (p.y - p.py) * this.damping;
+    const vz = (p.z - p.pz) * this.damping;
+    p.px = p.x;
+    p.py = p.y;
+    p.pz = p.z;
+    p.x += vx;
+    p.y += vy + this.gravity * dt * dt;
+    p.z += vz * 0.985;
+  }
+
+  private integrateStrand(strand: Strand, dt: number): void {
+    for (const p of strand.particles) this.integrateParticle(p, dt);
   }
 
   private constrain(): void {
-    for (let i = 0; i < this.particles.length - 1; i++) {
-      const a = this.particles[i];
-      const b = this.particles[i + 1];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const dz = b.z - a.z;
-      const dist = Math.hypot(dx, dy, dz) || 0.0001;
-      const diff = (dist - this.rest.restLength) / dist;
-      const aInv = a.pinned ? 0 : 1;
-      const bInv = b.pinned || (this.dragging && this.particles[this.dragIndex] === b) ? 0 : 1;
-      const sum = aInv + bInv || 1;
-      a.x += dx * diff * (aInv / sum);
-      a.y += dy * diff * (aInv / sum);
-      a.z += dz * diff * (aInv / sum);
-      b.x -= dx * diff * (bInv / sum);
-      b.y -= dy * diff * (bInv / sum);
-      b.z -= dz * diff * (bInv / sum);
+    this.distance(this.anchor, this.clasp, 1.7);
+    this.distance(this.clasp, this.hub, 1.35);
+    this.constrainStrand(this.main, this.hub);
+    if (this.lanyard) this.constrainStrand(this.lanyard, this.hub);
+    for (const mini of this.minis) this.constrainStrand(mini, this.hub);
+  }
+
+  private constrainStrand(strand: Strand, hub: Particle): void {
+    this.distance(hub, strand.particles[0], strand.rest);
+    for (let i = 0; i < strand.particles.length - 1; i++) {
+      this.distance(strand.particles[i], strand.particles[i + 1], strand.rest);
+    }
+    if (strand.loop) this.distance(strand.particles[strand.particles.length - 1], hub, strand.rest);
+  }
+
+  private distance(a: Particle, b: Particle, rest: number): void {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dz = b.z - a.z;
+    const dist = Math.hypot(dx, dy, dz) || 0.0001;
+    const diff = (dist - rest) / dist;
+    const aLock = a.pinned || (this.dragging && this.drag && this.resolve(this.drag) === a);
+    const bLock = b.pinned || (this.dragging && this.drag && this.resolve(this.drag) === b);
+    const aInv = aLock ? 0 : 1;
+    const bInv = bLock ? 0 : 1;
+    const sum = aInv + bInv || 1;
+    a.x += dx * diff * (aInv / sum);
+    a.y += dy * diff * (aInv / sum);
+    a.z += dz * diff * (aInv / sum);
+    b.x -= dx * diff * (bInv / sum);
+    b.y -= dy * diff * (bInv / sum);
+    b.z -= dz * diff * (bInv / sum);
+  }
+
+  private collide(): void {
+    const attach = this.charmAttach();
+    const charmBody = particle(attach.x, attach.y - this.charmHeight * 0.52, attach.z, false);
+    const bodies: { p: Particle; r: number; pull?: Particle }[] = [
+      { p: charmBody, r: 2.45, pull: attach },
+    ];
+    if (this.lanyard) {
+      const mid = this.lanyard.particles[Math.floor(this.lanyard.particles.length / 2)];
+      bodies.push({ p: mid, r: this.lanyard.radius });
+    }
+    for (const mini of this.minis) bodies.push({ p: mini.particles[mini.particles.length - 1], r: mini.radius });
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const a = bodies[i];
+        const b = bodies[j];
+        const dx = b.p.x - a.p.x;
+        const dy = b.p.y - a.p.y;
+        const dz = b.p.z - a.p.z;
+        const dist = Math.hypot(dx, dy, dz) || 0.0001;
+        const min = a.r + b.r;
+        if (dist < min) {
+          const push = ((min - dist) / dist) * 0.38;
+          a.p.x -= dx * push;
+          a.p.y -= dy * push * 0.25;
+          a.p.z -= dz * push;
+          b.p.x += dx * push;
+          b.p.y += dy * push * 0.25;
+          b.p.z += dz * push;
+          if (a.pull) {
+            a.pull.x -= dx * push;
+            a.pull.z -= dz * push;
+          }
+          if (b.pull) {
+            b.pull.x += dx * push;
+            b.pull.z += dz * push;
+          }
+        }
+      }
     }
   }
 
   private integrateCharm(dt: number): void {
     const attach = this.charmAttach();
-    const target = Math.atan2(attach.x - this.anchor.x, this.anchor.y - attach.y);
+    const target = Math.atan2(attach.x - this.hub.x, this.hub.y - attach.y);
     const err = wrap(target - this.charmAngle);
-    this.charmAngVel += err * 10 * dt;
-    this.charmAngVel *= this.angularDamping;
+    this.charmAngVel += err * 12 * dt;
+    this.charmAngVel *= 0.972;
     this.charmAngle += this.charmAngVel * dt;
-    this.twistVel += -this.twist * 8 * dt;
-    this.twistVel *= 0.97;
+    this.twistVel += -this.twist * 9 * dt;
+    this.twistVel *= 0.965;
     this.twist += this.twistVel * dt;
-  }
-
-  private integrateMinis(dt: number): void {
-    const bottomY = this.charmBottomY() - 0.02;
-    const cx = this.charmAttach().x;
-    const cz = this.charmAttach().z;
-    this.minis.forEach((m, i) => {
-      const vx = (m.x - m.px) * 0.98;
-      const vy = (m.y - m.py) * 0.98;
-      const vz = (m.z - m.pz) * 0.98;
-      m.px = m.x;
-      m.py = m.y;
-      m.pz = m.z;
-      m.x += vx;
-      m.y += vy + this.gravity * dt * dt;
-      m.z += vz;
-      const ax = cx + (i - (this.minis.length - 1) / 2) * 0.14;
-      const ay = bottomY;
-      const dx = m.x - ax;
-      const dy = m.y - ay;
-      const dz = m.z - cz;
-      const dist = Math.hypot(dx, dy, dz) || 0.0001;
-      const rest = 0.26;
-      const diff = (dist - rest) / dist;
-      m.x -= dx * diff;
-      m.y -= dy * diff;
-      m.z -= dz * diff;
-    });
-    for (let i = 0; i < this.minis.length; i++) {
-      for (let j = i + 1; j < this.minis.length; j++) {
-        const a = this.minis[i];
-        const b = this.minis[j];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dz = b.z - a.z;
-        const dist = Math.hypot(dx, dy, dz) || 0.0001;
-        const min = a.radius + b.radius;
-        if (dist < min) {
-          const push = ((min - dist) / dist) * 0.5;
-          a.x -= dx * push;
-          a.y -= dy * push;
-          a.z -= dz * push;
-          b.x += dx * push;
-          b.y += dy * push;
-          b.z += dz * push;
-        }
-      }
-    }
   }
 }
 
+function makeStrand(
+  id: string,
+  kind: StrandKind,
+  hub: Particle,
+  links: number,
+  rest: number,
+  radius: number,
+  offsetX: number,
+  offsetZ: number,
+  loop: boolean,
+): Strand {
+  const particles: Particle[] = [];
+  for (let i = 1; i <= links; i++) {
+    particles.push(particle(hub.x + offsetX * (i / links), hub.y - i * rest, hub.z + offsetZ, false));
+  }
+  return { id, kind, particles, rest, radius, loop };
+}
+
+function makeLoop(id: string, hub: Particle, offsetX: number, offsetZ: number): Strand {
+  const rest = 1.72;
+  const particles: Particle[] = [];
+  const drop = 15.8;
+  const steps = 12;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / (steps + 1);
+    const y = hub.y - Math.sin(t * Math.PI) * drop;
+    const x = hub.x + offsetX + Math.sin(t * Math.PI) * 1.15;
+    particles.push(particle(x, y, hub.z + offsetZ, false));
+  }
+  return { id, kind: "lanyard", particles, rest, radius: 1.3, loop: true };
+}
+
 function particle(x: number, y: number, z: number, pinned: boolean): Particle {
-  return { x, y, z, px: x, py: y, pz: z, mass: 1, pinned };
+  return { x, y, z, px: x, py: y, pz: z, pinned };
 }
 
 function wrap(a: number): number {
@@ -246,9 +304,6 @@ function wrap(a: number): number {
   return a;
 }
 
-export function linkCountForLanyard(style: string | undefined, length: string | undefined): { links: number; rest: number } {
-  if (style === "none") return { links: 3, rest: 0.08 };
-  if (style === "chain" && length === "long") return { links: 11, rest: 0.1 };
-  if (style === "chain") return { links: 6, rest: 0.1 };
-  return { links: 8, rest: 0.105 };
+export function linkCountForLanyard(_style?: string, _length?: string): { links: number; rest: number } {
+  return { links: 3, rest: 0.58 };
 }

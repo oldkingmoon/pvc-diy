@@ -243,6 +243,14 @@
     box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.6), 0 2px 4px rgba(0, 0, 0, 0.08);
   }
 
+  .swatch.glass {
+    box-shadow:
+      inset 0 2px 4px rgba(255, 255, 255, 0.75),
+      inset 0 -3px 6px rgba(20, 24, 32, 0.18),
+      0 2px 6px rgba(0, 0, 0, 0.1);
+    outline: 1px solid rgba(255, 255, 255, 0.7);
+  }
+
   .toast {
     position: absolute;
     inset-inline: 24px;

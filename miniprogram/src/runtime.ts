@@ -8,6 +8,8 @@ export {
   buildFactoryPackage,
   computePrice,
   createDemoArtwork,
+  BOARD_COLORS,
+  getBoardColor,
   formatYuan,
   getItem,
   groupsForTab,

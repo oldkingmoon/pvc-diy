@@ -22,36 +22,37 @@ export type PvcCharmBuild = {
   dispose: () => void;
 };
 
-const WORLD_HEIGHT = 1.48;
-const PVC_MARGIN_PX = 18;
-const TAB_RADIUS_PX = 22;
-const HOLE_RADIUS_PX = 8.5;
-const THICKNESS = 0.11;
-const BEVEL = 0.018;
+const TARGET_MAX_CM = 5.0;
+const MARGIN_CM = 0.35;
+const THICKNESS = 0.35;
+const BEVEL = 0.045;
 
 export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild {
   const padded = padArtwork(artwork, 48);
   const artContour = traceOuterContour(padded);
   const { mask, width, height } = rasterizeMask(padded);
-  const dilated = dilate(mask, width, height, PVC_MARGIN_PX);
+  const artBounds = boundsOf(artContour);
+  const artMaxPx = Math.max(1, artBounds.maxX - artBounds.minX, artBounds.maxY - artBounds.minY);
+  const marginPx = Math.max(10, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
+  const tabRadiusPx = Math.max(14, Math.round(marginPx * 1.35));
+  const holeRadiusPx = Math.max(6, Math.round(tabRadiusPx * 0.38));
+  const dilated = dilate(mask, width, height, marginPx);
   const artTop = topAnchor(artContour);
   const tabCx = artTop.x;
-  const tabCy = Math.max(TAB_RADIUS_PX + 4, artTop.y - TAB_RADIUS_PX * 0.55);
-  paintNeck(dilated, width, height, tabCx, tabCy, artTop.x, artTop.y + 8, TAB_RADIUS_PX * 0.62);
-  paintDisk(dilated, width, height, tabCx, tabCy, TAB_RADIUS_PX, 1);
-  const holeMask = dilated.slice();
-  paintDisk(holeMask, width, height, tabCx, tabCy, HOLE_RADIUS_PX, 0);
+  const tabCy = Math.max(tabRadiusPx + 4, artTop.y - tabRadiusPx * 0.55);
+  paintNeck(dilated, width, height, tabCx, tabCy, artTop.x, artTop.y + 8, tabRadiusPx * 0.62);
+  paintDisk(dilated, width, height, tabCx, tabCy, tabRadiusPx, 1);
 
   const outer = traceMaskContour(dilated, width, height);
   const pvcContour = outer.length > 8 ? outer : artContour;
   const b = boundsOf(pvcContour);
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
-  const scale = WORLD_HEIGHT / Math.max(1, b.maxY - b.minY);
+  const scale = TARGET_MAX_CM / Math.max(1, b.maxX - b.minX, b.maxY - b.minY);
 
   const shape = contourToShape(THREE, pvcContour, cx, cy, scale, true);
   const hole = new THREE.Path();
-  const holeR = HOLE_RADIUS_PX * scale;
+  const holeR = holeRadiusPx * scale;
   const holeX = (tabCx - cx) * scale;
   const holeY = -(tabCy - cy) * scale;
   hole.absarc(holeX, holeY, holeR, 0, Math.PI * 2, true);
@@ -74,6 +75,16 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
   const pvcMesh = new THREE.Mesh(extrude, pvcMat);
   pvcMesh.castShadow = false;
   pvcMesh.renderOrder = 2;
+  const edgeCurve = new THREE.CatmullRomCurve3(
+    pvcContour.map((p) => new THREE.Vector3((p.x - cx) * scale, -(p.y - cy) * scale, THICKNESS / 2 + BEVEL * 0.4)),
+    true,
+  );
+  const edgeMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(edgeCurve, Math.max(48, pvcContour.length), 0.035, 6, true),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }),
+  );
+  edgeMesh.name = "pvc-edge";
+  edgeMesh.renderOrder = 4;
 
   const artTex = imageToTexture(THREE, padded);
   const artShape = contourToShape(THREE, artContour, cx, cy, scale, true);
@@ -108,7 +119,7 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
   pvcMat.depthWrite = false;
 
   const group = new THREE.Group();
-  group.add(pvcMesh, whiteMesh, printFront, printBack);
+  group.add(pvcMesh, whiteMesh, printFront, printBack, edgeMesh);
 
   const hangLocal = new THREE.Vector3(holeX, holeY, 0);
   const disposables: { dispose: () => void }[] = [extrude, artGeo, pvcMat, whiteMat, printMat, artTex];
@@ -133,14 +144,14 @@ export function createPvcMaterial(THREE: ThreeNS): import("three").MeshPhysicalM
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xf7fbff,
     metalness: 0,
-    roughness: 0.045,
+    roughness: 0.028,
     transmission: 1,
-    thickness: 0.62,
+    thickness: 0.35,
     ior: 1.5,
     clearcoat: 1,
-    clearcoatRoughness: 0.06,
-    reflectivity: 0.55,
-    envMapIntensity: 1.35,
+    clearcoatRoughness: 0.04,
+    reflectivity: 0.7,
+    envMapIntensity: 1.55,
     transparent: true,
     opacity: 1,
     side: THREE.DoubleSide,

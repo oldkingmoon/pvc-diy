@@ -2,59 +2,90 @@ import type { ThreeNS } from "../compat/threeCompat";
 import { setTextureSRGB } from "../compat/threeCompat";
 import type { CatalogItem } from "../types";
 
-export type AccessoryMeshes = {
-  clasp: import("three").Group;
-  lanyard: import("three").Group;
-  jumpRing: import("three").Mesh;
-  minis: import("three").Group[];
-  dispose: () => void;
-};
-
-export function metalMaterial(THREE: ThreeNS, color: number, roughness = 0.22): import("three").MeshPhysicalMaterial {
+export function metalMaterial(THREE: ThreeNS, color: number, roughness = 0.14): import("three").MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     color,
     metalness: 1,
     roughness,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.18,
-    envMapIntensity: 1.4,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.85,
   });
 }
 
 export function coatedMetal(THREE: ThreeNS, color: number): import("three").MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     color,
-    metalness: 0.35,
-    roughness: 0.28,
-    clearcoat: 0.8,
-    clearcoatRoughness: 0.16,
-    envMapIntensity: 1.15,
+    metalness: 0.42,
+    roughness: 0.22,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.35,
   });
+}
+
+export function platedColor(metal: CatalogItem["metal"]): number {
+  if (metal === "gold") return 0xf0c14d;
+  if (metal === "black") return 0x2c3036;
+  if (metal === "blue") return 0x2f6bff;
+  if (metal === "pink") return 0xff8fb8;
+  if (metal === "green") return 0x3ddc84;
+  if (metal === "coral") return 0xff6b5a;
+  return 0xe8eef4;
 }
 
 export function buildClasp(THREE: ThreeNS, item: CatalogItem): import("three").Group {
   const group = new THREE.Group();
   group.name = "clasp";
   if (item.group === "carabiner") {
-    const color = item.metal === "yellow" ? 0xf0c23a : item.metal === "blue" ? 0x3b78f0 : 0xff6a58;
-    const body = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.028, 12, 28, Math.PI * 1.45), coatedMetal(THREE, color));
-    body.rotation.z = Math.PI * 0.28;
-    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.18, 10), metalMaterial(THREE, 0xd8dde4, 0.18));
-    gate.position.set(0.1, 0.02, 0);
-    gate.rotation.z = 0.35;
-    const hinge = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 12), metalMaterial(THREE, 0xcfd5de));
-    hinge.position.set(-0.08, 0.08, 0);
+    const color = platedColor(item.metal);
+    const body = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.2, 14, 32, Math.PI * 1.55), coatedMetal(THREE, color));
+    body.scale.set(0.72, 1.55, 0.72);
+    body.rotation.z = Math.PI * 0.18;
+    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.3, 12), metalMaterial(THREE, 0xe4eaf0, 0.12));
+    gate.position.set(0.72, 0.1, 0);
+    gate.rotation.z = 0.28;
+    const hinge = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), metalMaterial(THREE, 0xdde3ea, 0.12));
+    hinge.position.set(-0.55, 1.15, 0);
     group.add(body, gate, hinge);
+  } else if (item.group === "lobster") {
+    const color = platedColor(item.metal);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 2.1, 14), metalMaterial(THREE, color, 0.12));
+    body.position.y = 0.7;
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.1, 12, 24, Math.PI * 1.2), metalMaterial(THREE, color, 0.12));
+    hook.position.set(0.15, 1.85, 0);
+    hook.rotation.z = -0.4;
+    const swivel = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 14), metalMaterial(THREE, color, 0.11));
+    swivel.position.y = -0.35;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.11, 16, 40), metalMaterial(THREE, color, 0.13));
+    ring.position.y = -1.7;
+    group.add(body, hook, swivel, ring);
   } else {
-    const color = item.metal === "gold" ? 0xe0b34a : 0xd5dbe3;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.022, 14, 36), metalMaterial(THREE, color, 0.16));
+    const color = platedColor(item.metal);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.12, 16, 42), metalMaterial(THREE, color, item.metal === "black" ? 0.18 : 0.12));
     group.add(ring);
   }
   return group;
 }
 
-export function buildJumpRing(THREE: ThreeNS): import("three").Mesh {
-  return new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 10, 24), metalMaterial(THREE, 0xd7dde6, 0.18));
+export function buildJumpRing(THREE: ThreeNS, radius = 0.42): import("three").Mesh {
+  return new THREE.Mesh(new THREE.TorusGeometry(radius, 0.07, 10, 24), metalMaterial(THREE, 0xe4ebf2, 0.12));
+}
+
+export function buildChain(THREE: ThreeNS, points: import("three").Vector3[], metal: CatalogItem["metal"] = "silver"): import("three").Group {
+  const group = new THREE.Group();
+  const mat = metalMaterial(THREE, platedColor(metal), 0.13);
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    const link = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.045, 8, 16), mat);
+    link.position.copy(mid);
+    link.lookAt(b);
+    if (i % 2 === 0) link.rotateY(Math.PI / 2);
+    group.add(link);
+  }
+  return group;
 }
 
 export function buildLanyard(THREE: ThreeNS, item: CatalogItem, points: import("three").Vector3[]): import("three").Group {
@@ -62,85 +93,121 @@ export function buildLanyard(THREE: ThreeNS, item: CatalogItem, points: import("
   group.name = "lanyard";
   if (item.lanyardStyle === "none" || points.length < 2) return group;
   if (item.lanyardStyle === "chain") {
-    const mat = metalMaterial(THREE, 0xd5dbe4, 0.17);
-    for (let i = 0; i < points.length - 1; i++) {
-      const a = points[i];
-      const b = points[i + 1];
-      const mid = a.clone().add(b).multiplyScalar(0.5);
-      const link = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.01, 8, 16), mat);
-      link.position.copy(mid);
-      link.lookAt(b);
-      if (i % 2 === 0) link.rotateY(Math.PI / 2);
-      group.add(link);
-    }
-    return group;
+    return buildChain(THREE, points, item.metal);
   }
-  const palette = item.braidPalette ?? ["#2F6BFF", "#FF8A3D"];
-  const curve = new THREE.CatmullRomCurve3(points);
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.028, 10, false), braidMaterial(THREE, palette));
+  const palette = item.braidPalette ?? ["#1F5BFF", "#F4F7FF"];
+  const curve = new THREE.CatmullRomCurve3(points, true);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 80, 0.28, 12, true), braidMaterial(THREE, palette));
   group.add(tube);
+  const wrapColor = parseInt((item.wrapColor ?? "#F7F4EE").replace("#", ""), 16);
+  const top = points[0];
+  for (let i = 0; i < 7; i++) {
+    const coil = new THREE.Mesh(
+      new THREE.TorusGeometry(0.38, 0.07, 8, 16),
+      new THREE.MeshStandardMaterial({ color: wrapColor, roughness: 0.55 }),
+    );
+    coil.position.set(top.x, top.y - 0.35 - i * 0.16, top.z);
+    coil.rotation.x = Math.PI / 2;
+    group.add(coil);
+  }
+  const tagColor = parseInt((item.tagColor ?? "#F4F1EA").replace("#", ""), 16);
+  const tag = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 1.1, 0.06),
+    new THREE.MeshStandardMaterial({ color: tagColor, roughness: 0.7 }),
+  );
+  const mid = points[Math.floor(points.length * 0.35)];
+  tag.position.set(mid.x + 0.7, mid.y, mid.z + 0.2);
+  const badge = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.45, 0.07),
+    new THREE.MeshStandardMaterial({ color: 0x1f6b3a, roughness: 0.55 }),
+  );
+  badge.position.copy(tag.position);
+  badge.position.z += 0.02;
+  group.add(tag, badge);
   return group;
 }
 
-export function rebuildLanyardGeometry(THREE: ThreeNS, group: import("three").Group, item: CatalogItem, points: import("three").Vector3[]): void {
+export function rebuildGroup(group: import("three").Group, next: import("three").Group): void {
   while (group.children.length) {
     const child = group.children.pop()!;
     group.remove(child);
     const mesh = child as import("three").Mesh;
     mesh.geometry?.dispose();
   }
-  const next = buildLanyard(THREE, item, points);
   for (const child of [...next.children]) group.add(child);
 }
 
 export function buildMiniCharm(THREE: ThreeNS, item: CatalogItem): import("three").Group {
   const group = new THREE.Group();
   group.name = item.id;
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.006, 8, 16), metalMaterial(THREE, 0xd0d6de, 0.2));
-  ring.position.y = 0.12;
+  const ring = buildJumpRing(THREE, 0.28);
+  ring.position.y = (item.sizeCm ?? 3) * 0.52;
   group.add(ring);
-  if (item.miniKind === "bottle") {
+  if (item.miniKind === "flower") {
     const glass = new THREE.MeshPhysicalMaterial({
-      color: 0xbfe9ff,
-      transmission: 0.92,
-      thickness: 0.18,
+      color: 0xb9f0c8,
+      transmission: 0.85,
+      thickness: 0.25,
       roughness: 0.08,
       ior: 1.45,
       transparent: true,
       clearcoat: 1,
-      clearcoatRoughness: 0.08,
     });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.14, 16), glass);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.05, 12), glass);
-    neck.position.y = 0.09;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.02, 12), coatedMetal(THREE, 0xff7a6a));
-    cap.position.y = 0.12;
+    for (let i = 0; i < 5; i++) {
+      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 12), glass);
+      const a = (i / 5) * Math.PI * 2;
+      petal.position.set(Math.cos(a) * 0.7, Math.sin(a) * 0.7, 0);
+      petal.scale.set(1, 1.15, 0.35);
+      group.add(petal);
+    }
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.6 }));
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 14), metalMaterial(THREE, 0x7dce6a, 0.2));
+    bell.position.set(1.15, 0.9, 0.1);
+    group.add(center, bell);
+  } else if (item.miniKind === "sushi") {
+    const rice = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 12), new THREE.MeshStandardMaterial({ color: 0xf7f4ee, roughness: 0.55 }));
+    rice.scale.set(1.35, 0.55, 0.8);
+    rice.position.y = -0.25;
+    const salmon = new THREE.Mesh(
+      new THREE.SphereGeometry(1.2, 16, 12),
+      new THREE.MeshPhysicalMaterial({ color: 0xff8a3d, roughness: 0.28, clearcoat: 0.7 }),
+    );
+    salmon.scale.set(1.4, 0.42, 0.82);
+    salmon.position.y = 0.28;
+    group.add(rice, salmon);
+  } else if (item.miniKind === "bottle") {
+    const glass = new THREE.MeshPhysicalMaterial({
+      color: 0xbfe9ff,
+      transmission: 0.92,
+      thickness: 0.22,
+      roughness: 0.06,
+      ior: 1.45,
+      transparent: true,
+      clearcoat: 1,
+    });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 1.7, 16), glass);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.7, 12), glass);
+    neck.position.y = 1.1;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.22, 12), coatedMetal(THREE, 0xff7a6a));
+    cap.position.y = 1.5;
     group.add(body, neck, cap);
   } else if (item.miniKind === "coffee") {
     const cup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.04, 0.1, 16),
-      new THREE.MeshPhysicalMaterial({ color: 0xf4efe6, roughness: 0.35, clearcoat: 0.4 }),
+      new THREE.CylinderGeometry(0.7, 0.55, 1.15, 16),
+      new THREE.MeshPhysicalMaterial({ color: 0xf4efe6, roughness: 0.32, clearcoat: 0.45 }),
     );
-    const coffee = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.042, 0.042, 0.02, 16),
-      new THREE.MeshStandardMaterial({ color: 0x6b3b22, roughness: 0.4 }),
-    );
-    coffee.position.y = 0.04;
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 8, 16, Math.PI), coatedMetal(THREE, 0xf4efe6));
-    handle.position.set(0.055, 0, 0);
+    const coffee = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.12, 16), new THREE.MeshStandardMaterial({ color: 0x6b3b22, roughness: 0.4 }));
+    coffee.position.y = 0.5;
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.08, 8, 16, Math.PI), coatedMetal(THREE, 0xf4efe6));
+    handle.position.set(0.78, 0, 0);
     handle.rotation.z = Math.PI / 2;
     group.add(cup, coffee, handle);
   } else {
-    const cloth = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.16, 0.012),
-      new THREE.MeshStandardMaterial({ color: 0xff8fb8, roughness: 0.72 }),
-    );
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.03, 0.014),
-      new THREE.MeshStandardMaterial({ color: 0x5ad0a0, roughness: 0.7 }),
-    );
-    stripe.position.y = 0.03;
-    group.add(cloth, stripe);
+    const head = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.08, 10, 28), metalMaterial(THREE, 0xdde3ea, 0.14));
+    head.scale.set(0.85, 1.15, 1);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.3, 10), metalMaterial(THREE, 0xd5dce4, 0.16));
+    handle.position.y = -2.1;
+    group.add(head, handle);
   }
   return group;
 }
@@ -166,33 +233,9 @@ function braidMaterial(THREE: ThreeNS, palette: [string, string]): import("three
   map.needsUpdate = true;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(2, 10);
+  map.repeat.set(3, 14);
   setTextureSRGB(THREE, map);
-
-  const nrm = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      const nx = 128 + Math.round(40 * Math.sin(x * 0.5));
-      const ny = 128 + Math.round(40 * Math.cos(y * 0.5));
-      nrm[i] = nx;
-      nrm[i + 1] = ny;
-      nrm[i + 2] = 255;
-      nrm[i + 3] = 255;
-    }
-  }
-  const normalMap = new THREE.DataTexture(nrm, size, size);
-  normalMap.needsUpdate = true;
-  normalMap.wrapS = THREE.RepeatWrapping;
-  normalMap.wrapT = THREE.RepeatWrapping;
-  normalMap.repeat.set(2, 10);
-
-  return new THREE.MeshStandardMaterial({
-    map,
-    normalMap,
-    roughness: 0.62,
-    metalness: 0.04,
-  });
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.58, metalness: 0.04 });
 }
 
 function hex(value: string): [number, number, number] {

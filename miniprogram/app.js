@@ -1,8 +1,9 @@
 const store = {
   selection: {
     claspId: "clasp-keyring-silver",
-    lanyardId: "lanyard-chain-short",
+    lanyardId: "lanyard-none",
     charmIds: [],
+    boardColorId: "board-clear",
   },
   quantity: 1,
   snapshot: "",

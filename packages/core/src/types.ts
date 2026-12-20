@@ -17,11 +17,14 @@ export type CatalogItem = {
   name: string;
   price: number;
   swatch: string;
-  metal?: "silver" | "gold" | "yellow" | "blue" | "coral";
+  metal?: "silver" | "gold" | "black" | "blue" | "coral" | "pink" | "green";
   lanyardStyle?: "braid" | "chain" | "none";
   chainLength?: "short" | "long";
   braidPalette?: [string, string];
-  miniKind?: "bottle" | "coffee" | "tag" | "clear";
+  wrapColor?: string;
+  tagColor?: string;
+  miniKind?: "flower" | "sushi" | "bottle" | "coffee" | "racket" | "clear";
+  sizeCm?: number;
 };
 
 export type CatalogGroup = {
@@ -35,6 +38,7 @@ export type DiySelection = {
   claspId: string;
   lanyardId: string;
   charmIds: string[];
+  boardColorId: string;
 };
 
 export type PriceBreakdown = {

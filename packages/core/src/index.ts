@@ -1,5 +1,6 @@
 export * from "./types";
 export * from "./catalog";
+export * from "./boardColors";
 export * from "./compat/threeCompat";
 export * from "./demo/artworks";
 export * from "./geometry/contour";
