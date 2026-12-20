@@ -1,0 +1,12 @@
+{
+  "pages": ["pages/diy/diy", "pages/checkout/checkout", "pages/order/order"],
+  "window": {
+    "navigationBarTitleText": "PVC 挂件 DIY",
+    "navigationBarBackgroundColor": "#F4F1EA",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F4F1EA"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

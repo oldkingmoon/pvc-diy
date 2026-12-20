@@ -1,0 +1,4 @@
+{
+  "desc": "PVC DIY sitemap",
+  "rules": [{ "action": "allow", "page": "*" }]
+}

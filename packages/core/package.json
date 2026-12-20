@@ -1,0 +1,24 @@
+{
+  "name": "@pvc-diy/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test src/cutout/cutoutMask.test.ts src/geometry/contour.test.ts src/accessories/carabiner.test.ts src/accessories/chain.test.ts src/physics/assembly.test.ts"
+  },
+  "peerDependencies": {
+    "three": ">=0.133.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "three": "^0.187.0",
+    "typescript": "^5.7.2"
+  }
+}

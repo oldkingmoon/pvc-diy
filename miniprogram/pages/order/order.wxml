@@ -1,0 +1,21 @@
+<view class="page">
+  <view class="card">
+    <view class="step {{step>=0 ? 'on' : ''}}">已付款</view>
+    <view class="step {{step>=1 ? 'on' : ''}}">工厂制作中</view>
+    <view class="step {{step>=2 ? 'on' : ''}}">已发货</view>
+  </view>
+  <view class="card">
+    <view class="line" wx:for="{{lines}}" wx:key="label">
+      <text>{{item.label}}</text>
+      <text>{{item.amountText}}</text>
+    </view>
+    <view class="line"><text>合计</text><text>{{totalText}}</text></view>
+  </view>
+  <view class="card" wx:if="{{factory}}">
+    <view class="title">工厂生产包</view>
+    <image class="thumb" src="{{factory.printPngDataUrl}}" mode="widthFix"></image>
+    <image class="thumb" src="{{factory.contourPngDataUrl}}" mode="widthFix"></image>
+    <image class="thumb" src="{{factory.whiteInkPngDataUrl}}" mode="widthFix"></image>
+    <text class="bom">{{bomText}}</text>
+  </view>
+</view>

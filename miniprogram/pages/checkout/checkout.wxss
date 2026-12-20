@@ -1,0 +1,8 @@
+.page { padding: 16px; }
+.thumb { width: 100%; height: 240px; background: #f7f8fa; border-radius: 20px; }
+.card, .qty, .field { background: #fff; border-radius: 16px; padding: 12px; margin-top: 12px; }
+.line { display: flex; justify-content: space-between; padding: 6px 0; }
+.qty { display: flex; justify-content: space-between; align-items: center; }
+.field { width: 100%; box-sizing: border-box; }
+.pay { margin-top: 16px; background: #ff6b5a; color: #fff; }
+.total { font-weight: 700; }

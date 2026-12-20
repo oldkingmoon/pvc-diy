@@ -1,0 +1,110 @@
+.shell {
+  height: 100vh;
+  background: #f4f1ea;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px calc(10px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.stage {
+  position: relative;
+  flex: 1;
+  border-radius: 28px;
+  overflow: hidden;
+  background: #f7f8fa;
+  box-shadow: inset 0 2px 8px rgba(80, 68, 48, 0.16);
+}
+.webgl { width: 100%; height: 100%; display: block; }
+.rail {
+  position: absolute;
+  right: 10px;
+  top: 18%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tab {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  color: #fff;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  box-shadow: 0 8px 16px rgba(40, 30, 20, 0.16);
+}
+.tab-upload { background: #3ecf8e; }
+.tab-clasp { background: #f5c542; color: #5a4308; }
+.tab-lanyard { background: #4c8dff; }
+.tab-charm { background: #ff7eb3; }
+.tab.on { box-shadow: inset 0 2px 6px rgba(80, 68, 48, 0.2); }
+.badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #fff;
+  color: #c43b6a;
+  font-size: 11px;
+  text-align: center;
+  line-height: 18px;
+}
+.pay {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: #ff6b5a;
+  color: #fff;
+  font-weight: 700;
+  line-height: 32px;
+}
+.toast {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: 16px;
+  background: rgba(43,42,40,0.86);
+  color: #fff;
+  text-align: center;
+  padding: 10px;
+  border-radius: 14px;
+}
+.tray {
+  margin-top: 8px;
+  background: #efeae1;
+  border-radius: 22px;
+  padding: 10px;
+  box-shadow: inset 0 2px 6px rgba(80, 68, 48, 0.16);
+}
+.tray-head { display: flex; align-items: center; gap: 8px; }
+.pills { flex: 1; white-space: nowrap; }
+.pill, .collapse {
+  display: inline-block;
+  padding: 6px 12px;
+  margin-right: 6px;
+  border-radius: 16px;
+  background: #f7f3ec;
+}
+.pill.on { background: #fff; box-shadow: inset 0 2px 6px rgba(80,68,48,0.16); }
+.cards { white-space: nowrap; margin-top: 8px; }
+.card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 78px;
+  height: 86px;
+  margin-right: 8px;
+  border-radius: 16px;
+  background: #f7f3ec;
+}
+.card.on { background: #e7e0d4; box-shadow: inset 0 2px 6px rgba(80,68,48,0.16); }
+.code { font-size: 11px; color: #8a847a; }
+.swatch { width: 28px; height: 28px; border-radius: 14px; margin: 4px 0; }
