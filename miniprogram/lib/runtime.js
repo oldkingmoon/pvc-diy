@@ -30315,30 +30315,45 @@ function buildPvcCharm(THREE, artwork) {
     color: 16777215,
     roughness: 0.62,
     metalness: 0,
-    side: THREE.DoubleSide
+    side: THREE.FrontSide
   });
   const printMat = new THREE.MeshBasicMaterial({
     map: artTex,
     transparent: true,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     alphaTest: 0.08,
-    depthWrite: true
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
   });
   const frontZ = THICKNESS / 2 + BEVEL + 2e-3;
+  const backZ = -(THICKNESS / 2 + BEVEL + 2e-3);
   const whiteMesh = new THREE.Mesh(artGeo.clone(), whiteMat);
-  whiteMesh.position.z = frontZ - 3e-3;
+  whiteMesh.position.set(0, 0, frontZ - 3e-3);
   whiteMesh.renderOrder = 1;
   const printFront = new THREE.Mesh(artGeo, printMat);
-  printFront.position.z = frontZ;
+  printFront.position.set(0, 0, frontZ);
   printFront.renderOrder = 2;
-  const printBack = new THREE.Mesh(artGeo.clone(), printMat.clone());
-  printBack.position.z = -(THICKNESS / 2 + BEVEL + 2e-3);
+  const printBackMat = printMat.clone();
+  printBackMat.side = THREE.FrontSide;
+  const printBack = new THREE.Mesh(artGeo.clone(), printBackMat);
+  printBack.position.set(0, 0, backZ);
   printBack.rotation.y = Math.PI;
-  printBack.renderOrder = 2;
-  pvcMesh.renderOrder = 3;
+  printBack.renderOrder = 3;
+  const whiteBack = new THREE.Mesh(artGeo.clone(), whiteMat.clone());
+  whiteBack.position.set(0, 0, backZ + 3e-3);
+  whiteBack.rotation.y = Math.PI;
+  whiteBack.renderOrder = 2;
+  pvcMesh.renderOrder = 1;
+  whiteMesh.renderOrder = 2;
+  printFront.renderOrder = 3;
   pvcMat.depthWrite = false;
+  pvcMat.transmission = 0;
+  pvcMat.transparent = true;
+  pvcMat.opacity = 0.46;
   const group = new THREE.Group();
-  group.add(pvcMesh, whiteMesh, printFront, printBack, edgeMesh);
+  group.add(pvcMesh, whiteMesh, whiteBack, printFront, printBack, edgeMesh);
   const hangLocal = new THREE.Vector3(holeX, holeY, 0);
   const disposables = [extrude, artGeo, pvcMat, whiteMat, printMat, artTex];
   return {
@@ -30352,7 +30367,9 @@ function buildPvcCharm(THREE, artwork) {
       for (const d of disposables) d.dispose();
       printBack.geometry.dispose();
       whiteMesh.geometry.dispose();
+      whiteBack.geometry.dispose();
       printBack.material.dispose();
+      whiteBack.material.dispose();
     }
   };
 }
@@ -30361,7 +30378,7 @@ function createPvcMaterial(THREE) {
     color: 16251903,
     metalness: 0,
     roughness: 0.028,
-    transmission: 1,
+    transmission: 0,
     thickness: 0.35,
     ior: 1.5,
     clearcoat: 1,
@@ -30369,7 +30386,7 @@ function createPvcMaterial(THREE) {
     reflectivity: 0.7,
     envMapIntensity: 1.55,
     transparent: true,
-    opacity: 1,
+    opacity: 0.46,
     side: THREE.DoubleSide
   });
   const extra = mat;
@@ -30457,17 +30474,29 @@ function platedColor(metal) {
   if (metal === "coral") return 16739162;
   return 15265524;
 }
+var CARABINER_RADIUS = 1.15;
+var CARABINER_TUBE = 0.2;
+var CARABINER_SCALE_X = 0.78;
+var CARABINER_SCALE_Y = 1.72;
+var CARABINER_BOTTOM_Y = -CARABINER_RADIUS * CARABINER_SCALE_Y - CARABINER_TUBE * 0.15;
+var CARABINER_ATTACH_Y = CARABINER_BOTTOM_Y - 0.22;
+function claspAttachDrop(item2) {
+  if (item2.group === "carabiner") return -CARABINER_ATTACH_Y;
+  if (item2.group === "lobster") return 1.7;
+  if (item2.group === "keyring") return 1.5;
+  return 1.35;
+}
 function buildClasp(THREE, item2) {
   const group = new THREE.Group();
   group.name = "clasp";
   if (item2.group === "carabiner") {
     const color = platedColor(item2.metal);
-    const radius = 1.15;
-    const tube = 0.2;
+    const radius = CARABINER_RADIUS;
+    const tube = CARABINER_TUBE;
     const arc = Math.PI * 1.55;
-    const scaleX = 0.72;
-    const scaleY = 1.55;
-    const rotZ = Math.PI * 0.18;
+    const scaleX = CARABINER_SCALE_X;
+    const scaleY = CARABINER_SCALE_Y;
+    const rotZ = 0;
     const body = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 14, 32, arc), coatedMetal(THREE, color));
     body.scale.set(scaleX, scaleY, scaleX);
     body.rotation.z = rotZ;
@@ -30482,11 +30511,11 @@ function buildClasp(THREE, item2) {
     hinge.rotation.x = Math.PI / 2;
     const notch = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), metalMaterial(THREE, 14015716, 0.12));
     notch.position.set(startPt.x, startPt.y, 0);
-    const bottomY = Math.min(startPt.y, endPt.y) - tube * scaleY;
-    const jump = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 10, 20), metalMaterial(THREE, 15002610, 0.12));
-    jump.position.set((startPt.x + endPt.x) * 0.15, bottomY - 0.18, 0);
+    const jump = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 10, 22), metalMaterial(THREE, 15002610, 0.12));
+    jump.position.set(0, CARABINER_ATTACH_Y, 0);
     jump.rotation.x = Math.PI / 2.2;
     group.add(body, gate, hinge, notch, jump);
+    group.userData.attachY = jump.position.y;
   } else if (item2.group === "lobster") {
     const color = platedColor(item2.metal);
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 2.1, 14), metalMaterial(THREE, color, 0.12));
@@ -30499,30 +30528,57 @@ function buildClasp(THREE, item2) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.11, 16, 40), metalMaterial(THREE, color, 0.13));
     ring.position.y = -1.7;
     group.add(body, hook, swivel, ring);
+    group.userData.attachY = -1.7;
   } else {
     const color = platedColor(item2.metal);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.12, 16, 42), metalMaterial(THREE, color, item2.metal === "black" ? 0.18 : 0.12));
     group.add(ring);
+    group.userData.attachY = -1.5;
   }
   return group;
 }
 function buildJumpRing(THREE, radius = 0.42) {
   return new THREE.Mesh(new THREE.TorusGeometry(radius, 0.07, 10, 24), metalMaterial(THREE, 15002610, 0.12));
 }
+var CHAIN_LINK_RADIUS = 0.22;
+var CHAIN_LINK_TUBE = 0.048;
+var CHAIN_LINK_INNER = 2 * (CHAIN_LINK_RADIUS - CHAIN_LINK_TUBE);
+var CHAIN_LINK_STEP = CHAIN_LINK_INNER * 0.72;
 function buildChain(THREE, points, metal = "silver") {
   const group = new THREE.Group();
+  if (points.length < 2) return group;
   const mat = metalMaterial(THREE, platedColor(metal), 0.13);
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i];
-    const b = points[i + 1];
-    const mid = a.clone().add(b).multiplyScalar(0.5);
-    const link = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.045, 8, 16), mat);
-    link.position.copy(mid);
-    link.lookAt(b);
-    if (i % 2 === 0) link.rotateY(Math.PI / 2);
+  const samples = samplePolyline(points, CHAIN_LINK_STEP);
+  for (let i = 0; i < samples.length; i++) {
+    const link = new THREE.Mesh(new THREE.TorusGeometry(CHAIN_LINK_RADIUS, CHAIN_LINK_TUBE, 10, 18), mat);
+    link.position.copy(samples[i].point);
+    link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), samples[i].tangent);
+    link.rotateY(i % 2 * (Math.PI / 2));
     group.add(link);
   }
   return group;
+}
+function samplePolyline(points, step) {
+  const out = [];
+  let carry = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const delta = b.clone().sub(a);
+    const len = delta.length() || 1e-4;
+    const tangent = delta.clone().multiplyScalar(1 / len);
+    let dist = carry;
+    while (dist <= len + 1e-6) {
+      out.push({ point: a.clone().addScaledVector(tangent, dist), tangent: tangent.clone() });
+      dist += step;
+    }
+    carry = dist - len;
+  }
+  if (!out.length) {
+    const tangent = points[1].clone().sub(points[0]).normalize();
+    out.push({ point: points[0].clone(), tangent });
+  }
+  return out;
 }
 function buildLanyard(THREE, item2, points) {
   const group = new THREE.Group();
@@ -30806,6 +30862,7 @@ var CharmPhysics = class {
     this.gravity = -980;
     this.damping = 0.978;
     this.charmHeight = 5;
+    this.attachDrop = 1.35;
     this.anchor = particle(0, 9.4, 0, true);
     this.clasp = particle(0, 7.6, 0, false);
     this.hub = particle(0, 6.2, 0, false);
@@ -30813,15 +30870,22 @@ var CharmPhysics = class {
   }
   configure(opts) {
     this.charmHeight = opts.charmHeight;
-    this.main = makeStrand("main", "main", this.hub, 2, 0.48, 2.5, 0, 0.02, false);
+    this.attachDrop = opts.claspAttachDrop ?? 1.35;
+    this.hub.x = this.clasp.x;
+    this.hub.y = this.clasp.y - this.attachDrop;
+    this.hub.z = this.clasp.z;
+    this.hub.px = this.hub.x;
+    this.hub.py = this.hub.y;
+    this.hub.pz = this.hub.z;
+    this.main = makeStrand("main", "main", this.hub, 1, 0.42, 2.5, 0, 0, false);
     if (!opts.lanyardStyle || opts.lanyardStyle === "none") {
       this.lanyard = null;
     } else if (opts.lanyardStyle === "braid") {
       this.lanyard = makeLoop("lanyard", this.hub, 3.3, 0.55);
     } else {
-      const links = opts.chainLength === "long" ? 8 : 5;
-      const rest = opts.chainLength === "long" ? 0.72 : 0.64;
-      this.lanyard = makeStrand("lanyard", "lanyard", this.hub, links, rest, 0.7, 3.4, -0.45, false);
+      const links = opts.chainLength === "long" ? 12 : 8;
+      const rest = opts.chainLength === "long" ? 0.58 : 0.48;
+      this.lanyard = makeStrand("lanyard", "lanyard", this.hub, links, rest, 0.42, 2.15, 0.28, false);
     }
     const keep = new Map(this.minis.map((s) => [s.id, s]));
     this.minis = opts.miniIds.map((id, i) => {
@@ -30876,9 +30940,66 @@ var CharmPhysics = class {
     for (const mini of this.minis) this.integrateStrand(mini, h);
     for (let k = 0; k < 14; k++) this.constrain();
     this.collide();
-    this.hub.x += (0 - this.hub.x) * 0.1;
-    this.clasp.x += (0 - this.clasp.x) * 0.03;
+    if (this.lanyard && !this.lanyard.loop && !(this.dragging && this.drag?.strandId === "lanyard")) {
+      this.lanyard.particles.forEach((p, i) => {
+        const t = (i + 1) / this.lanyard.particles.length;
+        const targetX = 0.55 + 3.15 * t;
+        p.x += (targetX - p.x) * 0.36;
+        p.z += (0.38 - p.z) * 0.16;
+        if (i === 1 && p.x < 2.15) p.x += (2.15 - p.x) * 0.7;
+        if (i > 1 && p.y < this.hub.y - 0.7 && p.x < 3.05) p.x += (3.05 - p.x) * 0.72;
+      });
+      const first = this.lanyard.particles[0];
+      first.x += (0.18 - first.x) * 0.7;
+      first.y += (this.hub.y - this.lanyard.rest - first.y) * 0.45;
+      first.z += (0.1 - first.z) * 0.4;
+    }
+    if (!this.dragging) {
+      for (let k = 0; k < 8; k++) this.constrain();
+      this.clasp.x = 0;
+      this.clasp.z = 0;
+      this.clasp.px = 0;
+      this.clasp.pz = 0;
+      this.hub.x = 0;
+      this.hub.z = 0;
+      this.hub.y += (this.clasp.y - this.attachDrop - this.hub.y) * 0.65;
+      this.hub.px = 0;
+      this.hub.py = this.hub.y;
+      this.hub.pz = 0;
+      const attach = this.charmAttach();
+      attach.x += (0 - attach.x) * 0.82;
+      attach.z += (0 - attach.z) * 0.82;
+      attach.y += (this.hub.y - this.main.rest - attach.y) * 0.55;
+      if (Math.abs(attach.x) < 0.12) attach.x = 0;
+      if (Math.abs(attach.z) < 0.12) attach.z = 0;
+      attach.px = attach.x;
+      attach.pz = attach.z;
+      if (this.lanyard && !this.lanyard.loop) {
+        const first = this.lanyard.particles[0];
+        first.x = 0.16;
+        first.y = this.hub.y - this.lanyard.rest;
+        first.z = 0.12;
+        first.px = first.x;
+        first.py = first.y;
+        first.pz = first.z;
+      }
+    }
     this.integrateCharm(h);
+    if (!this.dragging) {
+      this.charmAngVel *= 0.92;
+      this.twistVel *= 0.88;
+      const attach = this.charmAttach();
+      const aligned = Math.abs(attach.x - this.hub.x) < 0.05 && Math.abs(attach.z - this.hub.z) < 0.05;
+      if (aligned) {
+        this.charmAngle = 0;
+        this.charmAngVel = 0;
+      }
+      this.twist += (0 - this.twist) * 0.18;
+      if (Math.abs(this.twist) < 0.16) {
+        this.twist = 0;
+        this.twistVel = 0;
+      }
+    }
   }
   charmAttach() {
     return this.main.particles[this.main.particles.length - 1];
@@ -30923,7 +31044,7 @@ var CharmPhysics = class {
   }
   constrain() {
     this.distance(this.anchor, this.clasp, 1.7);
-    this.distance(this.clasp, this.hub, 1.35);
+    this.distance(this.clasp, this.hub, this.attachDrop);
     this.constrainStrand(this.main, this.hub);
     if (this.lanyard) this.constrainStrand(this.lanyard, this.hub);
     for (const mini of this.minis) this.constrainStrand(mini, this.hub);
@@ -30957,9 +31078,11 @@ var CharmPhysics = class {
     const attach = this.charmAttach();
     const charmBody = particle(attach.x, attach.y - this.charmHeight * 0.52, attach.z, false);
     const bodies = [
-      { p: charmBody, r: 2.45, pull: attach }
+      { p: charmBody, r: 2.2, pull: attach }
     ];
-    if (this.lanyard) {
+    if (this.lanyard && !this.lanyard.loop) {
+      for (const p of this.lanyard.particles) bodies.push({ p, r: this.lanyard.radius, chain: true });
+    } else if (this.lanyard) {
       const mid = this.lanyard.particles[Math.floor(this.lanyard.particles.length / 2)];
       bodies.push({ p: mid, r: this.lanyard.radius });
     }
@@ -30968,6 +31091,7 @@ var CharmPhysics = class {
       for (let j = i + 1; j < bodies.length; j++) {
         const a = bodies[i];
         const b = bodies[j];
+        if (a.chain && b.chain) continue;
         const dx = b.p.x - a.p.x;
         const dy = b.p.y - a.p.y;
         const dz = b.p.z - a.p.z;
@@ -30975,19 +31099,15 @@ var CharmPhysics = class {
         const min = a.r + b.r;
         if (dist < min) {
           const push = (min - dist) / dist * 0.38;
-          a.p.x -= dx * push;
-          a.p.y -= dy * push * 0.25;
-          a.p.z -= dz * push;
-          b.p.x += dx * push;
-          b.p.y += dy * push * 0.25;
-          b.p.z += dz * push;
-          if (a.pull) {
-            a.pull.x -= dx * push;
-            a.pull.z -= dz * push;
+          if (!a.pull) {
+            a.p.x -= dx * push;
+            a.p.y -= dy * push * 0.25;
+            a.p.z -= dz * push;
           }
-          if (b.pull) {
-            b.pull.x += dx * push;
-            b.pull.z += dz * push;
+          if (!b.pull) {
+            b.p.x += dx * push;
+            b.p.y += dy * push * 0.25;
+            b.p.z += dz * push;
           }
         }
       }
@@ -31049,7 +31169,7 @@ var CharmEngine = class {
     this.draggingCharm = false;
     this.orbiting = false;
     this.lastPointer = { x: 0, y: 0 };
-    this.orbit = { yaw: 0.16, pitch: 0.06, targetYaw: 0.16, targetPitch: 0.06 };
+    this.orbit = { yaw: 0, pitch: 0, targetYaw: 0, targetPitch: 0 };
     this.clockLast = 0;
     this.raf = 0;
     this.running = false;
@@ -31072,7 +31192,7 @@ var CharmEngine = class {
     this.renderer.setClearColor(16118766, 1);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(34, opts.width / Math.max(1, opts.height), 0.2, 120);
-    this.camera.position.set(1.2, 0.2, 40);
+    this.camera.position.set(0, 3.6, 26);
     this.studio = createStudioRig(THREE, this.renderer, this.scene);
     this.assembly = new THREE.Group();
     this.scene.add(this.assembly);
@@ -31179,16 +31299,17 @@ var CharmEngine = class {
     this.orbit.yaw += (this.orbit.targetYaw - this.orbit.yaw) * 0.08;
     this.orbit.pitch += (this.orbit.targetPitch - this.orbit.pitch) * 0.08;
     if (!this.orbiting) {
-      this.orbit.targetYaw += (0.12 - this.orbit.targetYaw) * 0.02;
-      this.orbit.targetPitch += (0.05 - this.orbit.targetPitch) * 0.02;
+      this.orbit.targetYaw += (0 - this.orbit.targetYaw) * 0.03;
+      this.orbit.targetPitch += (0 - this.orbit.targetPitch) * 0.03;
     }
-    const radius = 36;
+    const radius = 26;
+    const midY = this.assemblyMidY();
     this.camera.position.set(
       Math.sin(this.orbit.yaw) * radius,
-      -0.4 + this.orbit.pitch * 8,
+      midY + 0.12 + this.orbit.pitch * 8,
       Math.cos(this.orbit.yaw) * radius
     );
-    this.camera.lookAt(0, -0.7, 0);
+    this.camera.lookAt(0, midY, 0);
     this.renderer.render(this.scene, this.camera);
   }
   snapshot() {
@@ -31229,11 +31350,12 @@ var CharmEngine = class {
       chainLength: lanyard.chainLength,
       miniIds: this.selection.charmIds,
       miniSizes: minis.map((m) => m.sizeCm ?? 3),
-      charmHeight: this.charm?.height ?? 5
+      charmHeight: this.charm?.height ?? 5,
+      claspAttachDrop: claspAttachDrop(clasp)
     });
     this.claspGroup = buildClasp(THREE, clasp);
-    this.mainChain = buildChain(THREE, this.pointsOf(this.physics.hub, this.physics.main.particles), "silver");
-    this.jumpRing = buildJumpRing(THREE, 0.4);
+    this.mainChain = new THREE.Group();
+    this.jumpRing = buildJumpRing(THREE, 0.38);
     this.lanyardGroup = buildLanyard(THREE, lanyard, this.lanyardPoints());
     this.miniGroups = minis.map((item2) => buildMiniCharm(THREE, item2));
     this.miniChains = this.physics.minis.map((strand) => buildChain(THREE, this.pointsOf(this.physics.hub, strand.particles), "silver"));
@@ -31248,18 +31370,20 @@ var CharmEngine = class {
   syncTransforms() {
     if (this.claspGroup) {
       this.claspGroup.position.set(this.physics.clasp.x, this.physics.clasp.y, this.physics.clasp.z);
+      this.claspGroup.rotation.set(0, 0, 0);
     }
-    if (this.mainChain) rebuildGroup(this.mainChain, buildChain(this.THREE, this.pointsOf(this.physics.hub, this.physics.main.particles), "silver"));
     const attach = this.physics.charmAttach();
     if (this.jumpRing) {
-      this.jumpRing.position.set(attach.x, attach.y, attach.z);
-      this.jumpRing.rotation.x = Math.PI / 2.3;
+      this.jumpRing.position.set(this.physics.hub.x, this.physics.hub.y - 0.18, this.physics.hub.z);
+      this.jumpRing.rotation.set(Math.PI / 2.05, Math.PI / 2, 0);
     }
     if (this.charm) {
       const hang = this.charm.hangLocal;
+      const resting = !this.physics.dragging && Math.abs(this.physics.charmAngle) < 0.02 && Math.abs(this.physics.twist) < 0.04;
       this.charm.group.position.set(attach.x - hang.x, attach.y - hang.y, attach.z);
-      this.charm.group.rotation.z = this.physics.charmAngle * 0.28;
-      this.charm.group.rotation.y = this.physics.twist * 0.22;
+      this.charm.group.rotation.x = 0;
+      this.charm.group.rotation.z = resting ? 0 : this.physics.charmAngle * 0.22;
+      this.charm.group.rotation.y = resting ? 0 : this.physics.twist * 0.12;
       this.caustic.position.x = attach.x * 0.35;
       this.caustic.position.y = attach.y - this.charm.height * 0.55;
     }
@@ -31293,7 +31417,31 @@ var CharmEngine = class {
   }
   lanyardPoints() {
     if (!this.physics.lanyard) return [];
+    const item2 = getItem(this.selection.lanyardId);
+    if (item2.lanyardStyle === "chain") {
+      const attachY = this.claspGroup?.userData.attachY;
+      const start = typeof attachY === "number" ? {
+        x: this.physics.clasp.x,
+        y: this.physics.clasp.y + attachY,
+        z: this.physics.clasp.z
+      } : this.physics.hub;
+      return [start, this.physics.hub, ...this.physics.lanyard.particles].map(
+        (p) => new this.THREE.Vector3(p.x, p.y, p.z)
+      );
+    }
     return this.pointsOf(this.physics.hub, this.physics.lanyard.particles);
+  }
+  assemblyMidY() {
+    const claspTop = this.physics.clasp.y + 2.35;
+    const attach = this.physics.charmAttach();
+    const hangY = this.charm?.hangLocal.y ?? 2.1;
+    const charmBottom = attach.y - hangY - (this.charm?.height ?? 5) * 0.5;
+    let bottom = charmBottom;
+    if (this.physics.lanyard) {
+      const last = this.physics.lanyard.particles[this.physics.lanyard.particles.length - 1];
+      bottom = Math.min(bottom, last.y - 0.45);
+    }
+    return (claspTop + bottom) / 2;
   }
   hitTarget(ndcX, ndcY) {
     this.pointerNdc.set(ndcX, ndcY);
@@ -31326,7 +31474,9 @@ var CharmEngine = class {
 };
 function applyBoardMaterial(mat, board2) {
   mat.color.setHex(board2.color);
-  mat.transmission = board2.transmission;
+  mat.transmission = 0;
+  mat.transparent = true;
+  mat.opacity = board2.id === "board-clear" || board2.id === "board-iridescent" ? 0.46 : 0.78;
   mat.thickness = 0.35;
   mat.ior = 1.5;
   mat.roughness = 0.03;

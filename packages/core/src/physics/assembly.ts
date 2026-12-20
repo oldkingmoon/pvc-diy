@@ -37,6 +37,7 @@ export class CharmPhysics {
   gravity = -980;
   damping = 0.978;
   charmHeight = 5;
+  attachDrop = 1.35;
 
   constructor() {
     this.anchor = particle(0, 9.4, 0, true);
@@ -51,17 +52,25 @@ export class CharmPhysics {
     miniIds: string[];
     miniSizes: number[];
     charmHeight: number;
+    claspAttachDrop?: number;
   }): void {
     this.charmHeight = opts.charmHeight;
-    this.main = makeStrand("main", "main", this.hub, 2, 0.48, 2.5, 0, 0.02, false);
+    this.attachDrop = opts.claspAttachDrop ?? 1.35;
+    this.hub.x = this.clasp.x;
+    this.hub.y = this.clasp.y - this.attachDrop;
+    this.hub.z = this.clasp.z;
+    this.hub.px = this.hub.x;
+    this.hub.py = this.hub.y;
+    this.hub.pz = this.hub.z;
+    this.main = makeStrand("main", "main", this.hub, 1, 0.42, 2.5, 0, 0, false);
     if (!opts.lanyardStyle || opts.lanyardStyle === "none") {
       this.lanyard = null;
     } else if (opts.lanyardStyle === "braid") {
       this.lanyard = makeLoop("lanyard", this.hub, 3.3, 0.55);
     } else {
-      const links = opts.chainLength === "long" ? 8 : 5;
-      const rest = opts.chainLength === "long" ? 0.72 : 0.64;
-      this.lanyard = makeStrand("lanyard", "lanyard", this.hub, links, rest, 0.7, 3.4, -0.45, false);
+      const links = opts.chainLength === "long" ? 12 : 8;
+      const rest = opts.chainLength === "long" ? 0.58 : 0.48;
+      this.lanyard = makeStrand("lanyard", "lanyard", this.hub, links, rest, 0.42, 2.15, 0.28, false);
     }
     const keep = new Map(this.minis.map((s) => [s.id, s]));
     this.minis = opts.miniIds.map((id, i) => {
@@ -121,9 +130,66 @@ export class CharmPhysics {
     for (const mini of this.minis) this.integrateStrand(mini, h);
     for (let k = 0; k < 14; k++) this.constrain();
     this.collide();
-    this.hub.x += (0 - this.hub.x) * 0.1;
-    this.clasp.x += (0 - this.clasp.x) * 0.03;
+    if (this.lanyard && !this.lanyard.loop && !(this.dragging && this.drag?.strandId === "lanyard")) {
+      this.lanyard.particles.forEach((p, i) => {
+        const t = (i + 1) / this.lanyard!.particles.length;
+        const targetX = 0.55 + 3.15 * t;
+        p.x += (targetX - p.x) * 0.36;
+        p.z += (0.38 - p.z) * 0.16;
+        if (i === 1 && p.x < 2.15) p.x += (2.15 - p.x) * 0.7;
+        if (i > 1 && p.y < this.hub.y - 0.7 && p.x < 3.05) p.x += (3.05 - p.x) * 0.72;
+      });
+      const first = this.lanyard.particles[0];
+      first.x += (0.18 - first.x) * 0.7;
+      first.y += (this.hub.y - this.lanyard.rest - first.y) * 0.45;
+      first.z += (0.1 - first.z) * 0.4;
+    }
+    if (!this.dragging) {
+      for (let k = 0; k < 8; k++) this.constrain();
+      this.clasp.x = 0;
+      this.clasp.z = 0;
+      this.clasp.px = 0;
+      this.clasp.pz = 0;
+      this.hub.x = 0;
+      this.hub.z = 0;
+      this.hub.y += (this.clasp.y - this.attachDrop - this.hub.y) * 0.65;
+      this.hub.px = 0;
+      this.hub.py = this.hub.y;
+      this.hub.pz = 0;
+      const attach = this.charmAttach();
+      attach.x += (0 - attach.x) * 0.82;
+      attach.z += (0 - attach.z) * 0.82;
+      attach.y += (this.hub.y - this.main.rest - attach.y) * 0.55;
+      if (Math.abs(attach.x) < 0.12) attach.x = 0;
+      if (Math.abs(attach.z) < 0.12) attach.z = 0;
+      attach.px = attach.x;
+      attach.pz = attach.z;
+      if (this.lanyard && !this.lanyard.loop) {
+        const first = this.lanyard.particles[0];
+        first.x = 0.16;
+        first.y = this.hub.y - this.lanyard.rest;
+        first.z = 0.12;
+        first.px = first.x;
+        first.py = first.y;
+        first.pz = first.z;
+      }
+    }
     this.integrateCharm(h);
+    if (!this.dragging) {
+      this.charmAngVel *= 0.92;
+      this.twistVel *= 0.88;
+      const attach = this.charmAttach();
+      const aligned = Math.abs(attach.x - this.hub.x) < 0.05 && Math.abs(attach.z - this.hub.z) < 0.05;
+      if (aligned) {
+        this.charmAngle = 0;
+        this.charmAngVel = 0;
+      }
+      this.twist += (0 - this.twist) * 0.18;
+      if (Math.abs(this.twist) < 0.16) {
+        this.twist = 0;
+        this.twistVel = 0;
+      }
+    }
   }
 
   charmAttach(): Particle {
@@ -175,7 +241,7 @@ export class CharmPhysics {
 
   private constrain(): void {
     this.distance(this.anchor, this.clasp, 1.7);
-    this.distance(this.clasp, this.hub, 1.35);
+    this.distance(this.clasp, this.hub, this.attachDrop);
     this.constrainStrand(this.main, this.hub);
     if (this.lanyard) this.constrainStrand(this.lanyard, this.hub);
     for (const mini of this.minis) this.constrainStrand(mini, this.hub);
@@ -211,10 +277,12 @@ export class CharmPhysics {
   private collide(): void {
     const attach = this.charmAttach();
     const charmBody = particle(attach.x, attach.y - this.charmHeight * 0.52, attach.z, false);
-    const bodies: { p: Particle; r: number; pull?: Particle }[] = [
-      { p: charmBody, r: 2.45, pull: attach },
+    const bodies: { p: Particle; r: number; pull?: Particle; chain?: boolean }[] = [
+      { p: charmBody, r: 2.2, pull: attach },
     ];
-    if (this.lanyard) {
+    if (this.lanyard && !this.lanyard.loop) {
+      for (const p of this.lanyard.particles) bodies.push({ p, r: this.lanyard.radius, chain: true });
+    } else if (this.lanyard) {
       const mid = this.lanyard.particles[Math.floor(this.lanyard.particles.length / 2)];
       bodies.push({ p: mid, r: this.lanyard.radius });
     }
@@ -223,6 +291,7 @@ export class CharmPhysics {
       for (let j = i + 1; j < bodies.length; j++) {
         const a = bodies[i];
         const b = bodies[j];
+        if (a.chain && b.chain) continue;
         const dx = b.p.x - a.p.x;
         const dy = b.p.y - a.p.y;
         const dz = b.p.z - a.p.z;
@@ -230,19 +299,15 @@ export class CharmPhysics {
         const min = a.r + b.r;
         if (dist < min) {
           const push = ((min - dist) / dist) * 0.38;
-          a.p.x -= dx * push;
-          a.p.y -= dy * push * 0.25;
-          a.p.z -= dz * push;
-          b.p.x += dx * push;
-          b.p.y += dy * push * 0.25;
-          b.p.z += dz * push;
-          if (a.pull) {
-            a.pull.x -= dx * push;
-            a.pull.z -= dz * push;
+          if (!a.pull) {
+            a.p.x -= dx * push;
+            a.p.y -= dy * push * 0.25;
+            a.p.z -= dz * push;
           }
-          if (b.pull) {
-            b.pull.x += dx * push;
-            b.pull.z += dz * push;
+          if (!b.pull) {
+            b.p.x += dx * push;
+            b.p.y += dy * push * 0.25;
+            b.p.z += dz * push;
           }
         }
       }

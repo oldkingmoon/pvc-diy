@@ -10,6 +10,7 @@ import {
   buildJumpRing,
   buildLanyard,
   buildMiniCharm,
+  claspAttachDrop,
   rebuildGroup,
 } from "../accessories/meshes";
 import { CharmPhysics, type DragTarget } from "../physics/assembly";
@@ -49,7 +50,7 @@ export class CharmEngine {
   private draggingCharm = false;
   private orbiting = false;
   private lastPointer = { x: 0, y: 0 };
-  private orbit = { yaw: 0.16, pitch: 0.06, targetYaw: 0.16, targetPitch: 0.06 };
+  private orbit = { yaw: 0, pitch: 0, targetYaw: 0, targetPitch: 0 };
   private clockLast = 0;
   private raf = 0;
   private running = false;
@@ -75,7 +76,7 @@ export class CharmEngine {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(34, opts.width / Math.max(1, opts.height), 0.2, 120);
-    this.camera.position.set(1.2, 0.2, 40);
+    this.camera.position.set(0, 3.6, 26);
     this.studio = createStudioRig(THREE, this.renderer, this.scene);
     this.assembly = new THREE.Group();
     this.scene.add(this.assembly);
@@ -190,16 +191,17 @@ export class CharmEngine {
     this.orbit.yaw += (this.orbit.targetYaw - this.orbit.yaw) * 0.08;
     this.orbit.pitch += (this.orbit.targetPitch - this.orbit.pitch) * 0.08;
     if (!this.orbiting) {
-      this.orbit.targetYaw += (0.12 - this.orbit.targetYaw) * 0.02;
-      this.orbit.targetPitch += (0.05 - this.orbit.targetPitch) * 0.02;
+      this.orbit.targetYaw += (0 - this.orbit.targetYaw) * 0.03;
+      this.orbit.targetPitch += (0 - this.orbit.targetPitch) * 0.03;
     }
-    const radius = 36;
+    const radius = 26;
+    const midY = this.assemblyMidY();
     this.camera.position.set(
       Math.sin(this.orbit.yaw) * radius,
-      -0.4 + this.orbit.pitch * 8,
+      midY + 0.12 + this.orbit.pitch * 8,
       Math.cos(this.orbit.yaw) * radius,
     );
-    this.camera.lookAt(0, -0.7, 0);
+    this.camera.lookAt(0, midY, 0);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -247,11 +249,12 @@ export class CharmEngine {
       miniIds: this.selection.charmIds,
       miniSizes: minis.map((m) => m.sizeCm ?? 3),
       charmHeight: this.charm?.height ?? 5,
+      claspAttachDrop: claspAttachDrop(clasp),
     });
 
     this.claspGroup = buildClasp(THREE, clasp);
-    this.mainChain = buildChain(THREE, this.pointsOf(this.physics.hub, this.physics.main.particles), "silver");
-    this.jumpRing = buildJumpRing(THREE, 0.4);
+    this.mainChain = new THREE.Group();
+    this.jumpRing = buildJumpRing(THREE, 0.38);
     this.lanyardGroup = buildLanyard(THREE, lanyard, this.lanyardPoints());
     this.miniGroups = minis.map((item) => buildMiniCharm(THREE, item));
     this.miniChains = this.physics.minis.map((strand) => buildChain(THREE, this.pointsOf(this.physics.hub, strand.particles), "silver"));
@@ -267,18 +270,23 @@ export class CharmEngine {
   private syncTransforms(): void {
     if (this.claspGroup) {
       this.claspGroup.position.set(this.physics.clasp.x, this.physics.clasp.y, this.physics.clasp.z);
+      this.claspGroup.rotation.set(0, 0, 0);
     }
-    if (this.mainChain) rebuildGroup(this.mainChain, buildChain(this.THREE, this.pointsOf(this.physics.hub, this.physics.main.particles), "silver"));
     const attach = this.physics.charmAttach();
     if (this.jumpRing) {
-      this.jumpRing.position.set(attach.x, attach.y, attach.z);
-      this.jumpRing.rotation.x = Math.PI / 2.3;
+      this.jumpRing.position.set(this.physics.hub.x, this.physics.hub.y - 0.18, this.physics.hub.z);
+      this.jumpRing.rotation.set(Math.PI / 2.05, Math.PI / 2, 0);
     }
     if (this.charm) {
       const hang = this.charm.hangLocal;
+      const resting =
+        !this.physics.dragging &&
+        Math.abs(this.physics.charmAngle) < 0.02 &&
+        Math.abs(this.physics.twist) < 0.04;
       this.charm.group.position.set(attach.x - hang.x, attach.y - hang.y, attach.z);
-      this.charm.group.rotation.z = this.physics.charmAngle * 0.28;
-      this.charm.group.rotation.y = this.physics.twist * 0.22;
+      this.charm.group.rotation.x = 0;
+      this.charm.group.rotation.z = resting ? 0 : this.physics.charmAngle * 0.22;
+      this.charm.group.rotation.y = resting ? 0 : this.physics.twist * 0.12;
       this.caustic.position.x = attach.x * 0.35;
       this.caustic.position.y = attach.y - this.charm.height * 0.55;
     }
@@ -315,7 +323,35 @@ export class CharmEngine {
 
   private lanyardPoints(): import("three").Vector3[] {
     if (!this.physics.lanyard) return [];
+    const item = getItem(this.selection.lanyardId);
+    if (item.lanyardStyle === "chain") {
+      const attachY = this.claspGroup?.userData.attachY;
+      const start =
+        typeof attachY === "number"
+          ? {
+              x: this.physics.clasp.x,
+              y: this.physics.clasp.y + attachY,
+              z: this.physics.clasp.z,
+            }
+          : this.physics.hub;
+      return [start, this.physics.hub, ...this.physics.lanyard.particles].map(
+        (p) => new this.THREE.Vector3(p.x, p.y, p.z),
+      );
+    }
     return this.pointsOf(this.physics.hub, this.physics.lanyard.particles);
+  }
+
+  private assemblyMidY(): number {
+    const claspTop = this.physics.clasp.y + 2.35;
+    const attach = this.physics.charmAttach();
+    const hangY = this.charm?.hangLocal.y ?? 2.1;
+    const charmBottom = attach.y - hangY - (this.charm?.height ?? 5) * 0.5;
+    let bottom = charmBottom;
+    if (this.physics.lanyard) {
+      const last = this.physics.lanyard.particles[this.physics.lanyard.particles.length - 1];
+      bottom = Math.min(bottom, last.y - 0.45);
+    }
+    return (claspTop + bottom) / 2;
   }
 
   private hitTarget(ndcX: number, ndcY: number): DragTarget | null {
@@ -351,7 +387,9 @@ export class CharmEngine {
 
 export function applyBoardMaterial(mat: import("three").MeshPhysicalMaterial, board: BoardColor): void {
   mat.color.setHex(board.color);
-  mat.transmission = board.transmission;
+  mat.transmission = 0;
+  mat.transparent = true;
+  mat.opacity = board.id === "board-clear" || board.id === "board-iridescent" ? 0.46 : 0.78;
   mat.thickness = 0.35;
   mat.ior = 1.5;
   mat.roughness = 0.03;

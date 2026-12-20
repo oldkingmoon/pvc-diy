@@ -34,17 +34,31 @@ export function platedColor(metal: CatalogItem["metal"]): number {
   return 0xe8eef4;
 }
 
+export const CARABINER_RADIUS = 1.15;
+export const CARABINER_TUBE = 0.2;
+export const CARABINER_SCALE_X = 0.78;
+export const CARABINER_SCALE_Y = 1.72;
+export const CARABINER_BOTTOM_Y = -CARABINER_RADIUS * CARABINER_SCALE_Y - CARABINER_TUBE * 0.15;
+export const CARABINER_ATTACH_Y = CARABINER_BOTTOM_Y - 0.22;
+
+export function claspAttachDrop(item: CatalogItem): number {
+  if (item.group === "carabiner") return -CARABINER_ATTACH_Y;
+  if (item.group === "lobster") return 1.7;
+  if (item.group === "keyring") return 1.5;
+  return 1.35;
+}
+
 export function buildClasp(THREE: ThreeNS, item: CatalogItem): import("three").Group {
   const group = new THREE.Group();
   group.name = "clasp";
   if (item.group === "carabiner") {
     const color = platedColor(item.metal);
-    const radius = 1.15;
-    const tube = 0.2;
+    const radius = CARABINER_RADIUS;
+    const tube = CARABINER_TUBE;
     const arc = Math.PI * 1.55;
-    const scaleX = 0.72;
-    const scaleY = 1.55;
-    const rotZ = Math.PI * 0.18;
+    const scaleX = CARABINER_SCALE_X;
+    const scaleY = CARABINER_SCALE_Y;
+    const rotZ = 0;
     const body = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 14, 32, arc), coatedMetal(THREE, color));
     body.scale.set(scaleX, scaleY, scaleX);
     body.rotation.z = rotZ;
@@ -59,11 +73,11 @@ export function buildClasp(THREE: ThreeNS, item: CatalogItem): import("three").G
     hinge.rotation.x = Math.PI / 2;
     const notch = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), metalMaterial(THREE, 0xd5dce4, 0.12));
     notch.position.set(startPt.x, startPt.y, 0);
-    const bottomY = Math.min(startPt.y, endPt.y) - tube * scaleY;
-    const jump = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 10, 20), metalMaterial(THREE, 0xe4ebf2, 0.12));
-    jump.position.set((startPt.x + endPt.x) * 0.15, bottomY - 0.18, 0);
+    const jump = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 10, 22), metalMaterial(THREE, 0xe4ebf2, 0.12));
+    jump.position.set(0, CARABINER_ATTACH_Y, 0);
     jump.rotation.x = Math.PI / 2.2;
     group.add(body, gate, hinge, notch, jump);
+    group.userData.attachY = jump.position.y;
   } else if (item.group === "lobster") {
     const color = platedColor(item.metal);
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 2.1, 14), metalMaterial(THREE, color, 0.12));
@@ -76,10 +90,12 @@ export function buildClasp(THREE: ThreeNS, item: CatalogItem): import("three").G
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.11, 16, 40), metalMaterial(THREE, color, 0.13));
     ring.position.y = -1.7;
     group.add(body, hook, swivel, ring);
+    group.userData.attachY = -1.7;
   } else {
     const color = platedColor(item.metal);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.12, 16, 42), metalMaterial(THREE, color, item.metal === "black" ? 0.18 : 0.12));
     group.add(ring);
+    group.userData.attachY = -1.5;
   }
   return group;
 }
@@ -88,20 +104,47 @@ export function buildJumpRing(THREE: ThreeNS, radius = 0.42): import("three").Me
   return new THREE.Mesh(new THREE.TorusGeometry(radius, 0.07, 10, 24), metalMaterial(THREE, 0xe4ebf2, 0.12));
 }
 
+export const CHAIN_LINK_RADIUS = 0.22;
+export const CHAIN_LINK_TUBE = 0.048;
+export const CHAIN_LINK_INNER = 2 * (CHAIN_LINK_RADIUS - CHAIN_LINK_TUBE);
+export const CHAIN_LINK_STEP = CHAIN_LINK_INNER * 0.72;
+
 export function buildChain(THREE: ThreeNS, points: import("three").Vector3[], metal: CatalogItem["metal"] = "silver"): import("three").Group {
   const group = new THREE.Group();
+  if (points.length < 2) return group;
   const mat = metalMaterial(THREE, platedColor(metal), 0.13);
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i];
-    const b = points[i + 1];
-    const mid = a.clone().add(b).multiplyScalar(0.5);
-    const link = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.045, 8, 16), mat);
-    link.position.copy(mid);
-    link.lookAt(b);
-    if (i % 2 === 0) link.rotateY(Math.PI / 2);
+  const samples = samplePolyline(points, CHAIN_LINK_STEP);
+  for (let i = 0; i < samples.length; i++) {
+    const link = new THREE.Mesh(new THREE.TorusGeometry(CHAIN_LINK_RADIUS, CHAIN_LINK_TUBE, 10, 18), mat);
+    link.position.copy(samples[i].point);
+    link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), samples[i].tangent);
+    link.rotateY((i % 2) * (Math.PI / 2));
     group.add(link);
   }
   return group;
+}
+
+function samplePolyline(points: import("three").Vector3[], step: number): { point: import("three").Vector3; tangent: import("three").Vector3 }[] {
+  const out: { point: import("three").Vector3; tangent: import("three").Vector3 }[] = [];
+  let carry = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const delta = b.clone().sub(a);
+    const len = delta.length() || 0.0001;
+    const tangent = delta.clone().multiplyScalar(1 / len);
+    let dist = carry;
+    while (dist <= len + 1e-6) {
+      out.push({ point: a.clone().addScaledVector(tangent, dist), tangent: tangent.clone() });
+      dist += step;
+    }
+    carry = dist - len;
+  }
+  if (!out.length) {
+    const tangent = points[1].clone().sub(points[0]).normalize();
+    out.push({ point: points[0].clone(), tangent });
+  }
+  return out;
 }
 
 export function buildLanyard(THREE: ThreeNS, item: CatalogItem, points: import("three").Vector3[]): import("three").Group {

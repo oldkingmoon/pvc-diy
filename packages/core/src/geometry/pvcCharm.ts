@@ -128,32 +128,47 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
     color: 0xffffff,
     roughness: 0.62,
     metalness: 0,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
   });
   const printMat = new THREE.MeshBasicMaterial({
     map: artTex,
     transparent: true,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     alphaTest: 0.08,
     depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
 
   const frontZ = THICKNESS / 2 + BEVEL + 0.002;
+  const backZ = -(THICKNESS / 2 + BEVEL + 0.002);
   const whiteMesh = new THREE.Mesh(artGeo.clone(), whiteMat);
-  whiteMesh.position.z = frontZ - 0.003;
+  whiteMesh.position.set(0, 0, frontZ - 0.003);
   whiteMesh.renderOrder = 1;
   const printFront = new THREE.Mesh(artGeo, printMat);
-  printFront.position.z = frontZ;
+  printFront.position.set(0, 0, frontZ);
   printFront.renderOrder = 2;
-  const printBack = new THREE.Mesh(artGeo.clone(), printMat.clone());
-  printBack.position.z = -(THICKNESS / 2 + BEVEL + 0.002);
+  const printBackMat = printMat.clone();
+  printBackMat.side = THREE.FrontSide;
+  const printBack = new THREE.Mesh(artGeo.clone(), printBackMat);
+  printBack.position.set(0, 0, backZ);
   printBack.rotation.y = Math.PI;
-  printBack.renderOrder = 2;
-  pvcMesh.renderOrder = 3;
+  printBack.renderOrder = 3;
+  const whiteBack = new THREE.Mesh(artGeo.clone(), whiteMat.clone());
+  whiteBack.position.set(0, 0, backZ + 0.003);
+  whiteBack.rotation.y = Math.PI;
+  whiteBack.renderOrder = 2;
+  pvcMesh.renderOrder = 1;
+  whiteMesh.renderOrder = 2;
+  printFront.renderOrder = 3;
   pvcMat.depthWrite = false;
+  pvcMat.transmission = 0;
+  pvcMat.transparent = true;
+  pvcMat.opacity = 0.46;
 
   const group = new THREE.Group();
-  group.add(pvcMesh, whiteMesh, printFront, printBack, edgeMesh);
+  group.add(pvcMesh, whiteMesh, whiteBack, printFront, printBack, edgeMesh);
 
   const hangLocal = new THREE.Vector3(holeX, holeY, 0);
   const disposables: { dispose: () => void }[] = [extrude, artGeo, pvcMat, whiteMat, printMat, artTex];
@@ -169,7 +184,9 @@ export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild
       for (const d of disposables) d.dispose();
       printBack.geometry.dispose();
       whiteMesh.geometry.dispose();
+      whiteBack.geometry.dispose();
       (printBack.material as import("three").Material).dispose();
+      (whiteBack.material as import("three").Material).dispose();
     },
   };
 }
@@ -179,7 +196,7 @@ export function createPvcMaterial(THREE: ThreeNS): import("three").MeshPhysicalM
     color: 0xf7fbff,
     metalness: 0,
     roughness: 0.028,
-    transmission: 1,
+    transmission: 0,
     thickness: 0.35,
     ior: 1.5,
     clearcoat: 1,
@@ -187,7 +204,7 @@ export function createPvcMaterial(THREE: ThreeNS): import("three").MeshPhysicalM
     reflectivity: 0.7,
     envMapIntensity: 1.55,
     transparent: true,
-    opacity: 1,
+    opacity: 0.46,
     side: THREE.DoubleSide,
   });
   const extra = mat as import("three").MeshPhysicalMaterial & {
