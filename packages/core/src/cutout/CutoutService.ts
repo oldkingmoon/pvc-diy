@@ -51,7 +51,7 @@ export class CutoutService {
       const jpeg = await this.encodeJpeg(resized, JPEG_QUALITY);
       onProgress?.("正在识别主体…");
       try {
-        const api = await withTimeout(this.transport.upload(jpeg, { lite: "1", mask_max: "512" }), 12000);
+        const api = await withTimeout(this.transport.upload(jpeg, { lite: "1", mask_max: "512" }), 25000);
         if (!api?.mask_png) throw Object.assign(new Error("抠图结果为空"), { status: 500 });
         onProgress?.("正在合成透明底…");
         const mask = await this.decodeImage(dataUrlToBlob(api.mask_png));
@@ -81,14 +81,15 @@ export function resizeLongEdge(image: RgbaImage, maxEdge: number): RgbaImage {
 
 export function compositeMask(image: RgbaImage, mask: RgbaImage): RgbaImage {
   const resizedMask = mask.width === image.width && mask.height === image.height ? mask : resample(mask, image.width, image.height);
+  const useAlpha = maskHasAlphaVariation(resizedMask);
   const out = new Uint8ClampedArray(image.data.length);
   const w = image.width;
   const h = image.height;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      const m = sampleMask(resizedMask, x, y);
-      const feather = featherMask(resizedMask, x, y, m);
+      const m = sampleMask(resizedMask, x, y, useAlpha);
+      const feather = featherMask(resizedMask, x, y, m, useAlpha);
       out[i] = image.data[i];
       out[i + 1] = image.data[i + 1];
       out[i + 2] = image.data[i + 2];
@@ -96,6 +97,13 @@ export function compositeMask(image: RgbaImage, mask: RgbaImage): RgbaImage {
     }
   }
   return { width: w, height: h, data: out };
+}
+
+export function maskHasAlphaVariation(mask: RgbaImage): boolean {
+  for (let i = 3; i < mask.data.length; i += 4) {
+    if (mask.data[i] < 255) return true;
+  }
+  return false;
 }
 
 export function localFallbackCutout(image: RgbaImage): RgbaImage {
@@ -154,14 +162,15 @@ function resample(image: RgbaImage, width: number, height: number): RgbaImage {
   return { width, height, data: out.data };
 }
 
-function sampleMask(mask: RgbaImage, x: number, y: number): number {
+export function sampleMask(mask: RgbaImage, x: number, y: number, useAlpha = maskHasAlphaVariation(mask)): number {
   const i = (y * mask.width + x) * 4;
-  const a = mask.data[i + 3];
-  const lum = (mask.data[i] + mask.data[i + 1] + mask.data[i + 2]) / 3;
-  return Math.max(a, lum) / 255;
+  const lum = (mask.data[i] + mask.data[i + 1] + mask.data[i + 2]) / 3 / 255;
+  if (!useAlpha) return lum;
+  const a = mask.data[i + 3] / 255;
+  return a * lum;
 }
 
-function featherMask(mask: RgbaImage, x: number, y: number, center: number): number {
+function featherMask(mask: RgbaImage, x: number, y: number, center: number, useAlpha: boolean): number {
   let sum = center * 2;
   let w = 2;
   for (let dy = -1; dy <= 1; dy++) {
@@ -169,7 +178,7 @@ function featherMask(mask: RgbaImage, x: number, y: number, center: number): num
       const xx = x + dx;
       const yy = y + dy;
       if (xx < 0 || yy < 0 || xx >= mask.width || yy >= mask.height) continue;
-      sum += sampleMask(mask, xx, yy);
+      sum += sampleMask(mask, xx, yy, useAlpha);
       w += 1;
     }
   }
@@ -186,8 +195,11 @@ function average(colors: [number, number, number][]): [number, number, number] {
   return [s[0] / colors.length, s[1] / colors.length, s[2] / colors.length];
 }
 
-function dataUrlToBlob(dataUrl: string): Blob {
-  const [head, body] = dataUrl.split(",");
+export function dataUrlToBlob(dataUrl: string): Blob {
+  const comma = dataUrl.indexOf(",");
+  const hasPrefix = dataUrl.startsWith("data:") && comma >= 0;
+  const head = hasPrefix ? dataUrl.slice(0, comma) : "";
+  const body = (hasPrefix ? dataUrl.slice(comma + 1) : dataUrl).replace(/\s/g, "");
   const mime = /data:(.*?);base64/.exec(head)?.[1] ?? "image/png";
   const bin = atob(body);
   const arr = new Uint8Array(bin.length);

@@ -288,7 +288,7 @@ function uploadCutout(filePath) {
       filePath,
       name: "file",
       formData: { lite: "1", mask_max: "512" },
-      timeout: 12000,
+      timeout: 25000,
       success: (res) => {
         if (res.statusCode !== 200) {
           const err = new Error("cutout " + res.statusCode);
@@ -330,7 +330,8 @@ function readRgba(filePath) {
 
 function dataUrlToRgba(dataUrl) {
   const fs = wx.getFileSystemManager();
-  const base64 = dataUrl.split(",")[1];
+  const comma = dataUrl.indexOf(",");
+  const base64 = (comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl).replace(/\s/g, "");
   const path = `${wx.env.USER_DATA_PATH}/mask.png`;
   fs.writeFileSync(path, base64, "base64");
   return readRgba(path);

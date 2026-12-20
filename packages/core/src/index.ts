@@ -5,6 +5,7 @@ export * from "./compat/threeCompat";
 export * from "./demo/artworks";
 export * from "./geometry/contour";
 export * from "./geometry/pvcCharm";
+export { transformArcPoint } from "./accessories/meshes";
 export * from "./lighting/studio";
 export * from "./accessories/meshes";
 export * from "./physics/assembly";

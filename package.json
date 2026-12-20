@@ -12,6 +12,7 @@
     "dev": "npm run dev -w web-preview",
     "build": "npm run build -w packages/core && npm run build -w web-preview && npm run build -w miniprogram",
     "typecheck": "npm run typecheck -w packages/core && npm run typecheck -w web-preview && npm run typecheck -w miniprogram",
+    "test": "npm run test -w packages/core",
     "verify:three-platformize": "node scripts/verify-three-platformize.mjs",
     "preview:web": "npm run preview -w web-preview"
   },
@@ -19,6 +20,7 @@
     "node": ">=18"
   },
   "devDependencies": {
-    "puppeteer-core": "^23.11.1"
+    "puppeteer-core": "^23.11.1",
+    "tsx": "^4.19.2"
   }
 }

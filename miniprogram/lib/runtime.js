@@ -29869,53 +29869,139 @@ function scribble(img, x, y, _label) {
 }
 
 // ../packages/core/src/geometry/contour.ts
-var ALPHA_CUTOFF = 18;
-function traceOuterContour(image) {
-  const { width, height, data } = image;
+var ALPHA_CUTOFF = 128;
+function prepareSubject(image) {
+  const raw = rasterizeMask(image, ALPHA_CUTOFF);
+  const cleaned = keepLargestComponents(raw.mask, raw.width, raw.height);
+  const bounds = maskBounds(cleaned, raw.width, raw.height);
+  const pad = 2;
+  const minX = Math.max(0, Math.floor(bounds.minX) - pad);
+  const minY = Math.max(0, Math.floor(bounds.minY) - pad);
+  const maxX = Math.min(raw.width - 1, Math.ceil(bounds.maxX) + pad);
+  const maxY = Math.min(raw.height - 1, Math.ceil(bounds.maxY) + pad);
+  const width = Math.max(1, maxX - minX + 1);
+  const height = Math.max(1, maxY - minY + 1);
+  const data = new Uint8ClampedArray(width * height * 4);
   const mask = new Uint8Array(width * height);
-  for (let i = 0, p = 0; i < mask.length; i++, p += 4) {
-    mask[i] = data[p + 3] >= ALPHA_CUTOFF ? 1 : 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const sx = minX + x;
+      const sy = minY + y;
+      const si = (sy * raw.width + sx) * 4;
+      const di = (y * width + x) * 4;
+      const keep = cleaned[sy * raw.width + sx];
+      data[di] = image.data[si];
+      data[di + 1] = image.data[si + 1];
+      data[di + 2] = image.data[si + 2];
+      data[di + 3] = keep ? image.data[si + 3] : 0;
+      mask[y * width + x] = keep;
+    }
   }
-  const start = findStart(mask, width, height);
+  return {
+    image: { width, height, data },
+    mask,
+    width,
+    height,
+    bounds: { minX: 0, minY: 0, maxX: width - 1, maxY: height - 1 }
+  };
+}
+function traceOuterContour(image) {
+  const prep = prepareSubject(image);
+  const start = findStart(prep.mask, prep.width, prep.height);
   if (!start) {
     return [
-      { x: width * 0.2, y: height * 0.2 },
-      { x: width * 0.8, y: height * 0.2 },
-      { x: width * 0.8, y: height * 0.8 },
-      { x: width * 0.2, y: height * 0.8 }
+      { x: prep.width * 0.2, y: prep.height * 0.2 },
+      { x: prep.width * 0.8, y: prep.height * 0.2 },
+      { x: prep.width * 0.8, y: prep.height * 0.8 },
+      { x: prep.width * 0.2, y: prep.height * 0.8 }
     ];
   }
-  const loop = mooreTrace(mask, width, height, start.x, start.y);
-  const simplified = rdp(loop, 1.35);
-  return chaikin(simplified, 2);
+  return smoothClosed(mooreTrace(prep.mask, prep.width, prep.height, start.x, start.y), 1.15);
 }
-function rasterizeMask(image) {
+function rasterizeMask(image, cutoff = ALPHA_CUTOFF) {
   const { width, height, data } = image;
   const mask = new Uint8Array(width * height);
   for (let i = 0, p = 0; i < mask.length; i++, p += 4) {
-    mask[i] = data[p + 3] >= ALPHA_CUTOFF ? 1 : 0;
+    mask[i] = data[p + 3] >= cutoff ? 1 : 0;
   }
   return { mask, width, height };
 }
-function dilate(mask, width, height, radius) {
-  const out = new Uint8Array(mask.length);
-  const r = Math.max(1, Math.round(radius));
-  const r2 = r * r;
+function keepLargestComponents(mask, width, height) {
+  const labels = new Int32Array(mask.length);
+  const areas = [0];
+  const boxes = [
+    { minX: 0, minY: 0, maxX: 0, maxY: 0 }
+  ];
+  let next = 1;
+  const qx = new Int32Array(mask.length);
+  const qy = new Int32Array(mask.length);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (!mask[y * width + x]) continue;
-      for (let dy = -r; dy <= r; dy++) {
-        const yy = y + dy;
-        if (yy < 0 || yy >= height) continue;
-        for (let dx = -r; dx <= r; dx++) {
-          if (dx * dx + dy * dy > r2) continue;
-          const xx = x + dx;
-          if (xx < 0 || xx >= width) continue;
-          out[yy * width + xx] = 1;
+      const idx = y * width + x;
+      if (!mask[idx] || labels[idx]) continue;
+      let head = 0;
+      let tail = 0;
+      qx[tail] = x;
+      qy[tail] = y;
+      tail++;
+      labels[idx] = next;
+      let area2 = 0;
+      let minX = x;
+      let minY = y;
+      let maxX = x;
+      let maxY = y;
+      while (head < tail) {
+        const cx = qx[head];
+        const cy = qy[head];
+        head++;
+        area2++;
+        minX = Math.min(minX, cx);
+        minY = Math.min(minY, cy);
+        maxX = Math.max(maxX, cx);
+        maxY = Math.max(maxY, cy);
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const ni = ny * width + nx;
+          if (!mask[ni] || labels[ni]) continue;
+          labels[ni] = next;
+          qx[tail] = nx;
+          qy[tail] = ny;
+          tail++;
         }
       }
+      areas[next] = area2;
+      boxes[next] = { minX, minY, maxX, maxY };
+      next++;
     }
   }
+  let largest = 1;
+  for (let i = 2; i < next; i++) if (areas[i] > areas[largest]) largest = i;
+  const keep = new Uint8Array(next);
+  if (next > 1) keep[largest] = 1;
+  const main = boxes[largest] ?? boxes[0];
+  const minArea = Math.max(8, areas[largest] * 0.03);
+  for (let i = 1; i < next; i++) {
+    if (i === largest) continue;
+    if (areas[i] < minArea) continue;
+    if (boxesNear(main, boxes[i], Math.max(width, height) * 0.08)) keep[i] = 1;
+  }
+  const out = new Uint8Array(mask.length);
+  for (let i = 0; i < mask.length; i++) out[i] = keep[labels[i]] ? 1 : 0;
+  return out;
+}
+function dilate(mask, width, height, radius) {
+  const r = Math.max(1, radius);
+  const dist = distanceTransform(mask, width, height);
+  const out = new Uint8Array(mask.length);
+  const r2 = r * r;
+  for (let i = 0; i < mask.length; i++) out[i] = dist[i] <= r2 ? 1 : 0;
   return out;
 }
 function paintDisk(mask, width, height, cx, cy, radius, value) {
@@ -29941,7 +30027,7 @@ function paintNeck(mask, width, height, x0, y0, x1, y1, radius) {
 function traceMaskContour(mask, width, height) {
   const start = findStart(mask, width, height);
   if (!start) return [];
-  return chaikin(rdp(mooreTrace(mask, width, height, start.x, start.y), 1.2), 2);
+  return smoothClosed(mooreTrace(mask, width, height, start.x, start.y), 1.05);
 }
 function boundsOf(points) {
   let minX = Infinity;
@@ -29962,8 +30048,71 @@ function topAnchor(points) {
     if (p.y < best.y) best = p;
   }
   const band = points.filter((p) => p.y <= best.y + 6);
-  const x = band.reduce((s, p) => s + p.x, 0) / band.length;
+  const x = band.reduce((s, p) => s + p.x, 0) / Math.max(1, band.length);
   return { x, y: best.y };
+}
+function maskBounds(mask, width, height) {
+  let minX = width;
+  let minY = height;
+  let maxX = 0;
+  let maxY = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!mask[y * width + x]) continue;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  if (maxX < minX) return { minX: 0, minY: 0, maxX: width - 1, maxY: height - 1 };
+  return { minX, minY, maxX, maxY };
+}
+function boxesNear(a, b, gap) {
+  return !(a.maxX + gap < b.minX || b.maxX + gap < a.minX || a.maxY + gap < b.minY || b.maxY + gap < a.minY);
+}
+function distanceTransform(mask, width, height) {
+  const inf = 1e12;
+  const grid = new Float32Array(mask.length);
+  for (let i = 0; i < mask.length; i++) grid[i] = mask[i] ? 0 : inf;
+  const f = new Float32Array(Math.max(width, height));
+  const d = new Float32Array(Math.max(width, height));
+  const v = new Int32Array(Math.max(width, height));
+  const z = new Float32Array(Math.max(width, height) + 1);
+  for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height; y++) f[y] = grid[y * width + x];
+    dt1d(f, d, v, z, height);
+    for (let y = 0; y < height; y++) grid[y * width + x] = d[y];
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) f[x] = grid[y * width + x];
+    dt1d(f, d, v, z, width);
+    for (let x = 0; x < width; x++) grid[y * width + x] = d[x];
+  }
+  return grid;
+}
+function dt1d(f, d, v, z, n) {
+  let k = 0;
+  v[0] = 0;
+  z[0] = -1e20;
+  z[1] = 1e20;
+  for (let q = 1; q < n; q++) {
+    let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) {
+      k--;
+      s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    }
+    k++;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = 1e20;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    const dx = q - v[k];
+    d[q] = dx * dx + f[v[k]];
+  }
 }
 function findStart(mask, width, height) {
   for (let y = 0; y < height; y++) {
@@ -30009,6 +30158,24 @@ function mooreTrace(mask, width, height, sx, sy) {
     if (x === sx && y === sy && points.length > 8) break;
   }
   return points;
+}
+function smoothClosed(points, epsilon) {
+  return chaikin(rdpClosed(points, epsilon), 3);
+}
+function rdpClosed(points, epsilon) {
+  if (points.length < 4) return points.slice();
+  let far = 0;
+  let farD = -1;
+  for (let i = 1; i < points.length; i++) {
+    const d = Math.hypot(points[i].x - points[0].x, points[i].y - points[0].y);
+    if (d > farD) {
+      farD = d;
+      far = i;
+    }
+  }
+  const first = rdp(points.slice(0, far + 1), epsilon);
+  const second = rdp(points.slice(far).concat(points[0]), epsilon);
+  return first.slice(0, -1).concat(second.slice(0, -1));
 }
 function rdp(points, epsilon) {
   if (points.length < 3) return points.slice();
@@ -30060,27 +30227,50 @@ function chaikin(points, iterations) {
 
 // ../packages/core/src/geometry/pvcCharm.ts
 var TARGET_MAX_CM = 5;
-var MARGIN_CM = 0.35;
+var MARGIN_CM = 0.4;
 var THICKNESS = 0.35;
 var BEVEL = 0.045;
-function buildPvcCharm(THREE, artwork) {
-  const padded = padArtwork(artwork, 48);
-  const artContour = traceOuterContour(padded);
-  const { mask, width, height } = rasterizeMask(padded);
-  const artBounds = boundsOf(artContour);
-  const artMaxPx = Math.max(1, artBounds.maxX - artBounds.minX, artBounds.maxY - artBounds.minY);
-  const marginPx = Math.max(10, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
-  const tabRadiusPx = Math.max(14, Math.round(marginPx * 1.35));
-  const holeRadiusPx = Math.max(6, Math.round(tabRadiusPx * 0.38));
-  const dilated = dilate(mask, width, height, marginPx);
+function preparePvcContours(artwork) {
+  const subject = prepareSubject(artwork);
+  const artMaxPx = Math.max(1, subject.width, subject.height);
+  const marginPx = Math.max(12, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
+  const tabRadiusPx = Math.max(16, Math.round(marginPx * 1.45));
+  const pad = Math.ceil(marginPx + tabRadiusPx * 2 + 24);
+  const padded = padArtwork(subject.image, pad);
+  const mask = new Uint8Array(padded.width * padded.height);
+  for (let i = 0, p = 0; i < mask.length; i++, p += 4) mask[i] = padded.data[p + 3] >= 128 ? 1 : 0;
+  const artContour = traceMaskContour(mask, padded.width, padded.height);
+  const dilated = dilate(mask, padded.width, padded.height, marginPx);
   const artTop = topAnchor(artContour);
   const tabCx = artTop.x;
-  const tabCy = Math.max(tabRadiusPx + 4, artTop.y - tabRadiusPx * 0.55);
-  paintNeck(dilated, width, height, tabCx, tabCy, artTop.x, artTop.y + 8, tabRadiusPx * 0.62);
-  paintDisk(dilated, width, height, tabCx, tabCy, tabRadiusPx, 1);
-  const outer = traceMaskContour(dilated, width, height);
+  const tabCy = Math.max(tabRadiusPx + 6, artTop.y - tabRadiusPx * 0.72);
+  paintNeck(dilated, padded.width, padded.height, tabCx, tabCy, artTop.x, artTop.y + marginPx * 0.4, tabRadiusPx * 0.58);
+  paintDisk(dilated, padded.width, padded.height, tabCx, tabCy, tabRadiusPx, 1);
+  const outer = traceMaskContour(dilated, padded.width, padded.height);
   const pvcContour = outer.length > 8 ? outer : artContour;
-  const b = boundsOf(pvcContour);
+  return {
+    artwork: padded,
+    artContour,
+    pvcContour,
+    subjectBounds: boundsOf(artContour),
+    pvcBounds: boundsOf(pvcContour),
+    marginPx,
+    pad
+  };
+}
+function buildPvcCharm(THREE, artwork) {
+  const prep = preparePvcContours(artwork);
+  const padded = prep.artwork;
+  const artContour = prep.artContour;
+  const pvcContour = prep.pvcContour;
+  const artMaxPx = Math.max(1, prep.subjectBounds.maxX - prep.subjectBounds.minX, prep.subjectBounds.maxY - prep.subjectBounds.minY);
+  const marginPx = prep.marginPx;
+  const tabRadiusPx = Math.max(16, Math.round(marginPx * 1.45));
+  const holeRadiusPx = Math.max(6, Math.round(tabRadiusPx * 0.38));
+  const artTop = topAnchor(artContour);
+  const tabCx = artTop.x;
+  const tabCy = Math.max(tabRadiusPx + 6, artTop.y - tabRadiusPx * 0.72);
+  const b = prep.pvcBounds;
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
   const scale = TARGET_MAX_CM / Math.max(1, b.maxX - b.minX, b.maxY - b.minY);
@@ -30237,115 +30427,6 @@ function padArtwork(image, pad) {
   return { width, height, data };
 }
 
-// ../packages/core/src/lighting/studio.ts
-function createStudioRig(THREE, renderer, scene) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader?.();
-  const envScene = buildEnvScene(THREE);
-  const envMap = pmrem.fromScene(envScene, 0.035).texture;
-  scene.environment = envMap;
-  pmrem.dispose();
-  disposeObject(envScene);
-  const hemi = new THREE.HemisphereLight(16774890, 13616824, 0.58);
-  const key = new THREE.DirectionalLight(16774372, 1.85);
-  key.position.set(8, 12, 14);
-  const rim = new THREE.DirectionalLight(16777215, 2.35);
-  rim.position.set(-10, 4, -8);
-  const fill = new THREE.DirectionalLight(16771282, 0.42);
-  fill.position.set(-4, -2, 10);
-  const kick = new THREE.PointLight(16777215, 0.7, 40);
-  kick.position.set(2, 8, 10);
-  scene.add(hemi, key, rim, fill, kick);
-  const backdrop = createBackdrop(THREE);
-  scene.add(backdrop);
-  return {
-    envMap,
-    backdrop,
-    lights: [hemi, key, rim, fill, kick],
-    dispose: () => {
-      envMap.dispose();
-      backdrop.geometry.dispose();
-      backdrop.material.dispose();
-    }
-  };
-}
-function buildEnvScene(THREE) {
-  const scene = new THREE.Scene();
-  const geo = new THREE.BoxGeometry(1, 1, 1);
-  const add = (color, intensity, pos, scale) => {
-    const mat = new THREE.MeshBasicMaterial({ color });
-    mat.color.multiplyScalar(intensity);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(...pos);
-    mesh.scale.set(...scale);
-    scene.add(mesh);
-  };
-  add(16775150, 9.5, [0, 10, 0], [18, 0.25, 18]);
-  add(16777215, 7.2, [3.5, 6, 8], [3.2, 2.2, 0.2]);
-  add(16773597, 4.4, [-8, 3, 2], [0.2, 10, 14]);
-  add(16054271, 3.6, [8, 2, -1], [0.2, 10, 14]);
-  add(1119e3, 1, [-6.5, 1.2, 4], [0.18, 8, 10]);
-  add(2237998, 1, [6.8, 0.4, 3], [0.18, 8, 10]);
-  add(1119e3, 1, [0, -8, 0], [18, 0.2, 18]);
-  add(2237998, 1, [0, 1, -9], [16, 10, 0.2]);
-  scene.background = new THREE.Color(1711394);
-  return scene;
-}
-function createBackdrop(THREE) {
-  const size = 1024;
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      const u = x / size;
-      const v = y / size;
-      let r = 245;
-      let g = 243;
-      let b = 238;
-      const diag = u * 0.78 + v * 0.42;
-      const band = Math.sin(diag * Math.PI * 11);
-      if (band > 0.28) {
-        r += 16;
-        g += 13;
-        b += 7;
-      } else if (band < -0.22) {
-        r -= 18;
-        g -= 18;
-        b -= 16;
-      }
-      const shadow = Math.exp(-((u - 0.52) ** 2) / 0.045 - (v - 0.62) ** 2 / 0.08);
-      r -= shadow * 28;
-      g -= shadow * 26;
-      b -= shadow * 22;
-      const vignette = 1 - Math.hypot(u - 0.5, v - 0.48) * 0.18;
-      data[i] = clampByte(r * vignette);
-      data[i + 1] = clampByte(g * vignette);
-      data[i + 2] = clampByte(b * vignette);
-      data[i + 3] = 255;
-    }
-  }
-  const tex = new THREE.DataTexture(data, size, size);
-  tex.needsUpdate = true;
-  setTextureSRGB(THREE, tex);
-  const mat = new THREE.MeshBasicMaterial({ map: tex });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(42, 56), mat);
-  mesh.position.set(0, -1, -9.5);
-  mesh.name = "studio-backdrop";
-  return mesh;
-}
-function clampByte(v) {
-  return Math.max(0, Math.min(255, Math.round(v)));
-}
-function disposeObject(root) {
-  root.traverse((obj) => {
-    const mesh = obj;
-    if (mesh.geometry) mesh.geometry.dispose();
-    const mat = mesh.material;
-    if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-    else mat?.dispose();
-  });
-}
-
 // ../packages/core/src/accessories/meshes.ts
 function metalMaterial(THREE, color, roughness = 0.14) {
   return new THREE.MeshPhysicalMaterial({
@@ -30381,15 +30462,31 @@ function buildClasp(THREE, item2) {
   group.name = "clasp";
   if (item2.group === "carabiner") {
     const color = platedColor(item2.metal);
-    const body = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.2, 14, 32, Math.PI * 1.55), coatedMetal(THREE, color));
-    body.scale.set(0.72, 1.55, 0.72);
-    body.rotation.z = Math.PI * 0.18;
-    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.3, 12), metalMaterial(THREE, 15002352, 0.12));
-    gate.position.set(0.72, 0.1, 0);
-    gate.rotation.z = 0.28;
-    const hinge = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), metalMaterial(THREE, 14541802, 0.12));
-    hinge.position.set(-0.55, 1.15, 0);
-    group.add(body, gate, hinge);
+    const radius = 1.15;
+    const tube = 0.2;
+    const arc = Math.PI * 1.55;
+    const scaleX = 0.72;
+    const scaleY = 1.55;
+    const rotZ = Math.PI * 0.18;
+    const body = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 14, 32, arc), coatedMetal(THREE, color));
+    body.scale.set(scaleX, scaleY, scaleX);
+    body.rotation.z = rotZ;
+    const startPt = transformArcPoint(radius, 0, scaleX, scaleY, rotZ);
+    const endPt = transformArcPoint(radius, arc, scaleX, scaleY, rotZ);
+    const gateLen = Math.hypot(startPt.x - endPt.x, startPt.y - endPt.y);
+    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, gateLen, 12), metalMaterial(THREE, 15002352, 0.12));
+    gate.position.set((startPt.x + endPt.x) / 2, (startPt.y + endPt.y) / 2, 0);
+    gate.rotation.z = Math.atan2(-(startPt.x - endPt.x), startPt.y - endPt.y);
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.34, 12), metalMaterial(THREE, 14541802, 0.12));
+    hinge.position.set(endPt.x, endPt.y, 0);
+    hinge.rotation.x = Math.PI / 2;
+    const notch = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), metalMaterial(THREE, 14015716, 0.12));
+    notch.position.set(startPt.x, startPt.y, 0);
+    const bottomY = Math.min(startPt.y, endPt.y) - tube * scaleY;
+    const jump = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 10, 20), metalMaterial(THREE, 15002610, 0.12));
+    jump.position.set((startPt.x + endPt.x) * 0.15, bottomY - 0.18, 0);
+    jump.rotation.x = Math.PI / 2.2;
+    group.add(body, gate, hinge, notch, jump);
   } else if (item2.group === "lobster") {
     const color = platedColor(item2.metal);
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 2.1, 14), metalMaterial(THREE, color, 0.12));
@@ -30576,6 +30673,123 @@ function braidMaterial(THREE, palette) {
 function hex(value) {
   const n = parseInt(value.replace("#", ""), 16);
   return [n >> 16 & 255, n >> 8 & 255, n & 255];
+}
+function transformArcPoint(radius, theta, scaleX, scaleY, rotZ) {
+  const lx = radius * Math.cos(theta) * scaleX;
+  const ly = radius * Math.sin(theta) * scaleY;
+  return {
+    x: lx * Math.cos(rotZ) - ly * Math.sin(rotZ),
+    y: lx * Math.sin(rotZ) + ly * Math.cos(rotZ)
+  };
+}
+
+// ../packages/core/src/lighting/studio.ts
+function createStudioRig(THREE, renderer, scene) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader?.();
+  const envScene = buildEnvScene(THREE);
+  const envMap = pmrem.fromScene(envScene, 0.035).texture;
+  scene.environment = envMap;
+  pmrem.dispose();
+  disposeObject(envScene);
+  const hemi = new THREE.HemisphereLight(16774890, 13616824, 0.58);
+  const key = new THREE.DirectionalLight(16774372, 1.85);
+  key.position.set(8, 12, 14);
+  const rim = new THREE.DirectionalLight(16777215, 2.35);
+  rim.position.set(-10, 4, -8);
+  const fill = new THREE.DirectionalLight(16771282, 0.42);
+  fill.position.set(-4, -2, 10);
+  const kick = new THREE.PointLight(16777215, 0.7, 40);
+  kick.position.set(2, 8, 10);
+  scene.add(hemi, key, rim, fill, kick);
+  const backdrop = createBackdrop(THREE);
+  scene.add(backdrop);
+  return {
+    envMap,
+    backdrop,
+    lights: [hemi, key, rim, fill, kick],
+    dispose: () => {
+      envMap.dispose();
+      backdrop.geometry.dispose();
+      backdrop.material.dispose();
+    }
+  };
+}
+function buildEnvScene(THREE) {
+  const scene = new THREE.Scene();
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const add = (color, intensity, pos, scale) => {
+    const mat = new THREE.MeshBasicMaterial({ color });
+    mat.color.multiplyScalar(intensity);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(...pos);
+    mesh.scale.set(...scale);
+    scene.add(mesh);
+  };
+  add(16775150, 9.5, [0, 10, 0], [18, 0.25, 18]);
+  add(16777215, 7.2, [3.5, 6, 8], [3.2, 2.2, 0.2]);
+  add(16773597, 4.4, [-8, 3, 2], [0.2, 10, 14]);
+  add(16054271, 3.6, [8, 2, -1], [0.2, 10, 14]);
+  add(1119e3, 1, [-6.5, 1.2, 4], [0.18, 8, 10]);
+  add(2237998, 1, [6.8, 0.4, 3], [0.18, 8, 10]);
+  add(1119e3, 1, [0, -8, 0], [18, 0.2, 18]);
+  add(2237998, 1, [0, 1, -9], [16, 10, 0.2]);
+  scene.background = new THREE.Color(1711394);
+  return scene;
+}
+function createBackdrop(THREE) {
+  const size = 1024;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const u = x / size;
+      const v = y / size;
+      let r = 245;
+      let g = 243;
+      let b = 238;
+      const diag = u * 0.78 + v * 0.42;
+      const band = Math.sin(diag * Math.PI * 11);
+      if (band > 0.28) {
+        r += 16;
+        g += 13;
+        b += 7;
+      } else if (band < -0.22) {
+        r -= 18;
+        g -= 18;
+        b -= 16;
+      }
+      const shadow = Math.exp(-((u - 0.52) ** 2) / 0.045 - (v - 0.62) ** 2 / 0.08);
+      r -= shadow * 28;
+      g -= shadow * 26;
+      b -= shadow * 22;
+      const vignette = 1 - Math.hypot(u - 0.5, v - 0.48) * 0.18;
+      data[i] = clampByte(r * vignette);
+      data[i + 1] = clampByte(g * vignette);
+      data[i + 2] = clampByte(b * vignette);
+      data[i + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size);
+  tex.needsUpdate = true;
+  setTextureSRGB(THREE, tex);
+  const mat = new THREE.MeshBasicMaterial({ map: tex });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(42, 56), mat);
+  mesh.position.set(0, -1, -9.5);
+  mesh.name = "studio-backdrop";
+  return mesh;
+}
+function clampByte(v) {
+  return Math.max(0, Math.min(255, Math.round(v)));
+}
+function disposeObject(root) {
+  root.traverse((obj) => {
+    const mesh = obj;
+    if (mesh.geometry) mesh.geometry.dispose();
+    const mat = mesh.material;
+    if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+    else mat?.dispose();
+  });
 }
 
 // ../packages/core/src/physics/assembly.ts
@@ -31177,7 +31391,7 @@ var CutoutService = class {
       const jpeg = await this.encodeJpeg(resized, JPEG_QUALITY);
       onProgress?.("\u6B63\u5728\u8BC6\u522B\u4E3B\u4F53\u2026");
       try {
-        const api = await withTimeout(this.transport.upload(jpeg, { lite: "1", mask_max: "512" }), 12e3);
+        const api = await withTimeout(this.transport.upload(jpeg, { lite: "1", mask_max: "512" }), 25e3);
         if (!api?.mask_png) throw Object.assign(new Error("\u62A0\u56FE\u7ED3\u679C\u4E3A\u7A7A"), { status: 500 });
         onProgress?.("\u6B63\u5728\u5408\u6210\u900F\u660E\u5E95\u2026");
         const mask = await this.decodeImage(dataUrlToBlob(api.mask_png));
@@ -31205,14 +31419,15 @@ function resizeLongEdge(image, maxEdge) {
 }
 function compositeMask(image, mask) {
   const resizedMask = mask.width === image.width && mask.height === image.height ? mask : resample(mask, image.width, image.height);
+  const useAlpha = maskHasAlphaVariation(resizedMask);
   const out = new Uint8ClampedArray(image.data.length);
   const w = image.width;
   const h = image.height;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      const m = sampleMask(resizedMask, x, y);
-      const feather = featherMask(resizedMask, x, y, m);
+      const m = sampleMask(resizedMask, x, y, useAlpha);
+      const feather = featherMask(resizedMask, x, y, m, useAlpha);
       out[i] = image.data[i];
       out[i + 1] = image.data[i + 1];
       out[i + 2] = image.data[i + 2];
@@ -31220,6 +31435,12 @@ function compositeMask(image, mask) {
     }
   }
   return { width: w, height: h, data: out };
+}
+function maskHasAlphaVariation(mask) {
+  for (let i = 3; i < mask.data.length; i += 4) {
+    if (mask.data[i] < 255) return true;
+  }
+  return false;
 }
 function localFallbackCutout(image) {
   const { width, height, data } = image;
@@ -31273,13 +31494,14 @@ function resample(image, width, height) {
   const out = dctx.getImageData(0, 0, width, height);
   return { width, height, data: out.data };
 }
-function sampleMask(mask, x, y) {
+function sampleMask(mask, x, y, useAlpha = maskHasAlphaVariation(mask)) {
   const i = (y * mask.width + x) * 4;
-  const a = mask.data[i + 3];
-  const lum = (mask.data[i] + mask.data[i + 1] + mask.data[i + 2]) / 3;
-  return Math.max(a, lum) / 255;
+  const lum = (mask.data[i] + mask.data[i + 1] + mask.data[i + 2]) / 3 / 255;
+  if (!useAlpha) return lum;
+  const a = mask.data[i + 3] / 255;
+  return a * lum;
 }
-function featherMask(mask, x, y, center) {
+function featherMask(mask, x, y, center, useAlpha) {
   let sum = center * 2;
   let w = 2;
   for (let dy = -1; dy <= 1; dy++) {
@@ -31287,7 +31509,7 @@ function featherMask(mask, x, y, center) {
       const xx = x + dx;
       const yy = y + dy;
       if (xx < 0 || yy < 0 || xx >= mask.width || yy >= mask.height) continue;
-      sum += sampleMask(mask, xx, yy);
+      sum += sampleMask(mask, xx, yy, useAlpha);
       w += 1;
     }
   }
@@ -31302,7 +31524,10 @@ function average(colors) {
   return [s[0] / colors.length, s[1] / colors.length, s[2] / colors.length];
 }
 function dataUrlToBlob(dataUrl) {
-  const [head, body] = dataUrl.split(",");
+  const comma = dataUrl.indexOf(",");
+  const hasPrefix = dataUrl.startsWith("data:") && comma >= 0;
+  const head = hasPrefix ? dataUrl.slice(0, comma) : "";
+  const body = (hasPrefix ? dataUrl.slice(comma + 1) : dataUrl).replace(/\s/g, "");
   const mime = /data:(.*?);base64/.exec(head)?.[1] ?? "image/png";
   const bin = atob(body);
   const arr = new Uint8Array(bin.length);

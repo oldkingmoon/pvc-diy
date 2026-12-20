@@ -6,7 +6,7 @@ import {
   dilate,
   paintDisk,
   paintNeck,
-  rasterizeMask,
+  prepareSubject,
   topAnchor,
   traceMaskContour,
   traceOuterContour,
@@ -23,32 +23,66 @@ export type PvcCharmBuild = {
 };
 
 const TARGET_MAX_CM = 5.0;
-const MARGIN_CM = 0.35;
+const MARGIN_CM = 0.4;
 const THICKNESS = 0.35;
 const BEVEL = 0.045;
 
-export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild {
-  const padded = padArtwork(artwork, 48);
-  const artContour = traceOuterContour(padded);
-  const { mask, width, height } = rasterizeMask(padded);
-  const artBounds = boundsOf(artContour);
-  const artMaxPx = Math.max(1, artBounds.maxX - artBounds.minX, artBounds.maxY - artBounds.minY);
-  const marginPx = Math.max(10, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
-  const tabRadiusPx = Math.max(14, Math.round(marginPx * 1.35));
-  const holeRadiusPx = Math.max(6, Math.round(tabRadiusPx * 0.38));
-  const dilated = dilate(mask, width, height, marginPx);
+export type PvcContourPrep = {
+  artwork: RgbaImage;
+  artContour: Vec2[];
+  pvcContour: Vec2[];
+  subjectBounds: { minX: number; minY: number; maxX: number; maxY: number };
+  pvcBounds: { minX: number; minY: number; maxX: number; maxY: number };
+  marginPx: number;
+  pad: number;
+};
+
+export function preparePvcContours(artwork: RgbaImage): PvcContourPrep {
+  const subject = prepareSubject(artwork);
+  const artMaxPx = Math.max(1, subject.width, subject.height);
+  const marginPx = Math.max(12, Math.round(artMaxPx * (MARGIN_CM / (TARGET_MAX_CM - MARGIN_CM * 2))));
+  const tabRadiusPx = Math.max(16, Math.round(marginPx * 1.45));
+  const pad = Math.ceil(marginPx + tabRadiusPx * 2 + 24);
+  const padded = padArtwork(subject.image, pad);
+  const mask = new Uint8Array(padded.width * padded.height);
+  for (let i = 0, p = 0; i < mask.length; i++, p += 4) mask[i] = padded.data[p + 3] >= 128 ? 1 : 0;
+  const artContour = traceMaskContour(mask, padded.width, padded.height);
+  const dilated = dilate(mask, padded.width, padded.height, marginPx);
   const artTop = topAnchor(artContour);
   const tabCx = artTop.x;
-  const tabCy = Math.max(tabRadiusPx + 4, artTop.y - tabRadiusPx * 0.55);
-  paintNeck(dilated, width, height, tabCx, tabCy, artTop.x, artTop.y + 8, tabRadiusPx * 0.62);
-  paintDisk(dilated, width, height, tabCx, tabCy, tabRadiusPx, 1);
-
-  const outer = traceMaskContour(dilated, width, height);
+  const tabCy = Math.max(tabRadiusPx + 6, artTop.y - tabRadiusPx * 0.72);
+  paintNeck(dilated, padded.width, padded.height, tabCx, tabCy, artTop.x, artTop.y + marginPx * 0.4, tabRadiusPx * 0.58);
+  paintDisk(dilated, padded.width, padded.height, tabCx, tabCy, tabRadiusPx, 1);
+  const outer = traceMaskContour(dilated, padded.width, padded.height);
   const pvcContour = outer.length > 8 ? outer : artContour;
-  const b = boundsOf(pvcContour);
+  return {
+    artwork: padded,
+    artContour,
+    pvcContour,
+    subjectBounds: boundsOf(artContour),
+    pvcBounds: boundsOf(pvcContour),
+    marginPx,
+    pad,
+  };
+}
+
+export function buildPvcCharm(THREE: ThreeNS, artwork: RgbaImage): PvcCharmBuild {
+  const prep = preparePvcContours(artwork);
+  const padded = prep.artwork;
+  const artContour = prep.artContour;
+  const pvcContour = prep.pvcContour;
+  const artMaxPx = Math.max(1, prep.subjectBounds.maxX - prep.subjectBounds.minX, prep.subjectBounds.maxY - prep.subjectBounds.minY);
+  const marginPx = prep.marginPx;
+  const tabRadiusPx = Math.max(16, Math.round(marginPx * 1.45));
+  const holeRadiusPx = Math.max(6, Math.round(tabRadiusPx * 0.38));
+  const artTop = topAnchor(artContour);
+  const tabCx = artTop.x;
+  const tabCy = Math.max(tabRadiusPx + 6, artTop.y - tabRadiusPx * 0.72);
+  const b = prep.pvcBounds;
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
   const scale = TARGET_MAX_CM / Math.max(1, b.maxX - b.minX, b.maxY - b.minY);
+  void artMaxPx;
 
   const shape = contourToShape(THREE, pvcContour, cx, cy, scale, true);
   const hole = new THREE.Path();

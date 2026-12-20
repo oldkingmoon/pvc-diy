@@ -39,15 +39,31 @@ export function buildClasp(THREE: ThreeNS, item: CatalogItem): import("three").G
   group.name = "clasp";
   if (item.group === "carabiner") {
     const color = platedColor(item.metal);
-    const body = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.2, 14, 32, Math.PI * 1.55), coatedMetal(THREE, color));
-    body.scale.set(0.72, 1.55, 0.72);
-    body.rotation.z = Math.PI * 0.18;
-    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.3, 12), metalMaterial(THREE, 0xe4eaf0, 0.12));
-    gate.position.set(0.72, 0.1, 0);
-    gate.rotation.z = 0.28;
-    const hinge = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), metalMaterial(THREE, 0xdde3ea, 0.12));
-    hinge.position.set(-0.55, 1.15, 0);
-    group.add(body, gate, hinge);
+    const radius = 1.15;
+    const tube = 0.2;
+    const arc = Math.PI * 1.55;
+    const scaleX = 0.72;
+    const scaleY = 1.55;
+    const rotZ = Math.PI * 0.18;
+    const body = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 14, 32, arc), coatedMetal(THREE, color));
+    body.scale.set(scaleX, scaleY, scaleX);
+    body.rotation.z = rotZ;
+    const startPt = transformArcPoint(radius, 0, scaleX, scaleY, rotZ);
+    const endPt = transformArcPoint(radius, arc, scaleX, scaleY, rotZ);
+    const gateLen = Math.hypot(startPt.x - endPt.x, startPt.y - endPt.y);
+    const gate = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, gateLen, 12), metalMaterial(THREE, 0xe4eaf0, 0.12));
+    gate.position.set((startPt.x + endPt.x) / 2, (startPt.y + endPt.y) / 2, 0);
+    gate.rotation.z = Math.atan2(-(startPt.x - endPt.x), startPt.y - endPt.y);
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.34, 12), metalMaterial(THREE, 0xdde3ea, 0.12));
+    hinge.position.set(endPt.x, endPt.y, 0);
+    hinge.rotation.x = Math.PI / 2;
+    const notch = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), metalMaterial(THREE, 0xd5dce4, 0.12));
+    notch.position.set(startPt.x, startPt.y, 0);
+    const bottomY = Math.min(startPt.y, endPt.y) - tube * scaleY;
+    const jump = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 10, 20), metalMaterial(THREE, 0xe4ebf2, 0.12));
+    jump.position.set((startPt.x + endPt.x) * 0.15, bottomY - 0.18, 0);
+    jump.rotation.x = Math.PI / 2.2;
+    group.add(body, gate, hinge, notch, jump);
   } else if (item.group === "lobster") {
     const color = platedColor(item.metal);
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 2.1, 14), metalMaterial(THREE, color, 0.12));
@@ -241,4 +257,19 @@ function braidMaterial(THREE: ThreeNS, palette: [string, string]): import("three
 function hex(value: string): [number, number, number] {
   const n = parseInt(value.replace("#", ""), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+export function transformArcPoint(
+  radius: number,
+  theta: number,
+  scaleX: number,
+  scaleY: number,
+  rotZ: number,
+): { x: number; y: number } {
+  const lx = radius * Math.cos(theta) * scaleX;
+  const ly = radius * Math.sin(theta) * scaleY;
+  return {
+    x: lx * Math.cos(rotZ) - ly * Math.sin(rotZ),
+    y: lx * Math.sin(rotZ) + ly * Math.cos(rotZ),
+  };
 }
